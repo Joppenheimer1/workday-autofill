@@ -1,0 +1,27 @@
+# Changelog
+
+## 0.2.0: Fixes from testing on Raymond James's Workday portal, plus résumé import
+
+### Root causes found
+Each cause below was confirmed by running the 0.1.0 code against the strict mock in `test/fixtures/my-experience.html`, unless noted.
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| `Invalid Date: /2026` | `fillDate` skipped an empty month but still typed the year. Month was an easy-to-miss optional box in the profile. **Reproduced** (`Invalid Date: /2021`). | Segmented dates are filled all-or-nothing. A missing month is listed as "No month in your profile". Digits go in as key events (spinbuttons ignore value writes), and the page's own error message is read back. |
+| Education dates empty | Workday uses year-only `firstYearAttended`/`lastYearAttended` fields. The old code only handled month+year pairs with "From/To" labels. **Reproduced.** | The date filler handles any combination of month/day/year segments. |
+| Degree not selected | No mapping from résumé wording to Workday's list ("Master of Business Administration" → "MBA"). **Reproduced.** | Degree synonyms, with exact matches tried in preference order. |
+| School / field search unreliable | `fillPrompt` accepted any visible option, including stale ones from a previous list, and picked the first partial match. | The filler waits for *new* results and for the list to stop changing, requires a strong match, refuses to guess between ties ("University of Michigan" → Ann Arbor *or* Dearborn), and verifies the selected pill. |
+| Work experience showed old "test" values | **Not reproduced on the mock.** There, the old code found the entries and overwrote the test values. On the real page the likely cause is that the section/entry lookup failed. The old code then returned *silently*, leaving values Workday had remembered from an earlier session. Entry scoping could also cover more than one entry. | Entries are scoped by `aria-labelledby` or by the largest ancestor holding exactly one entry heading. A missing section is reported, not skipped. Existing values are kept and listed (never silently overwritten), with a one-click **Replace kept values**. **Copy page structure** in the panel exports the field layout without values, so the real cause can be pinned down. |
+| Résumé not uploaded | Not implemented. | The saved résumé is attached to Workday's empty upload field (`DataTransfer`). The upload is confirmed by Workday's uploaded-file item. |
+| "Filled" reported for values the page rejected | Success meant "DOM value assigned". | Every filler verifies the page kept the value (re-read after the React re-render, pill present, `aria-valuenow`, no field error). A post-fill pass demotes fields that now show validation errors. |
+
+### Added
+- **Résumé → profile** (PDF via vendored pdf.js, DOCX via a built-in zip reader). Runs locally with no network. Extracts contact details, links, location, jobs, education (degree, field, GPA, dates, completion status), skills, certifications, languages and projects. Nothing is invented: missing or uncertain fields are left blank and outlined for review.
+- Profile editor: review highlights, reorder entries, education months/status, certifications, languages, projects.
+- The original résumé is kept in `chrome.storage.local` for attaching to applications.
+- Settings (all off by default except résumé attach): replace existing values; answer voluntary disclosures.
+- Grouped results panel: validation errors / couldn't complete / missing from profile / needs you / kept / filled.
+
+### Changed
+- Voluntary disclosure (EEO, disability, veteran) questions are **no longer answered by default**. Allow it in settings.
+- Generic fill-and-verify code moved to `src/content/fill.js`, so other platforms' adapters can reuse it.

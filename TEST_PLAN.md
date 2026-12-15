@@ -1,70 +1,86 @@
 # Test Plan: Workday Autofill
 
-Work goes step by step through the Workday flow. Don't start a phase until the previous one passes on at least **3 different real Workday tenants**, because markup varies between employers.
+Primary live test case: Raymond James, *Equipment Finance Relationship Manager* (R-0014086)
+`https://raymondjames.wd1.myworkdayjobs.com/en-US/RaymondJamesCareers/job/Remote-Michigan---United-States/Equipment-Finance-Relationship-Manager_R-0014086/apply/applyManually`
 
-## 0. Automated (every change)
-`npm test`: loads the extension in Chromium against `test/fixtures/my-information.html` served on a `*.myworkdayjobs.com` URL.
-- [x] Text inputs commit through React-style `input` events (first/last name, address, city, postal, email, phone)
-- [x] Custom listbox dropdowns: country, state, phone type
-- [x] Search prompt: "How did you hear" (pill appears)
-- [x] Radio: previously employed → No
-- [x] Unknown required field ("Badge ID") is outlined orange and listed
-- [x] "Save and Continue" is **not** clicked
+Markup varies between employers, so confirm each phase on at least 3 different Workday tenants.
+**Never click Submit while testing.** Stop at Review.
 
-Add a fixture per step as each phase lands (`my-experience.html`, `questions.html`, `self-identify.html`).
+## 0. Automated (`npm test`): run on every change
+| Suite | What it proves | Status (v0.2.0) |
+|---|---|---|
+| `test/parse.test.js` | Two résumé layouts parse correctly. Missing months/addresses are flagged, never invented. | 11/11 pass |
+| `test/options.e2e.js` | Real options page with the extension loaded: PDF upload → form filled → missing fields highlighted → edit clears highlight → reorder/add/remove → save → reload persists → résumé bytes stored intact → DOCX upload keeps fields the résumé lacks. No page errors. | 12/12 pass |
+| `test/workday.e2e.js` | Mock My Information + strict mock My Experience (React-style reverting inputs, key-only date spinbuttons, async search, async Add, pre-filled "test" entry) | 16/16 pass |
 
-## Setup for manual testing
-1. Load unpacked. Fill in the profile with test data: one job marked current, one past job, two education entries, three skills, LinkedIn and GitHub links.
-2. Use real public postings on `*.myworkdayjobs.com` from several employers. Create a candidate account per tenant (Workday requires one) using an email alias.
-3. **Never click Submit while testing.** Stop at the Review step and withdraw or abandon the application.
+What `workday.e2e.js` checks:
+- Old values are kept and reported, then replaced only via **Replace kept values**.
+- A second job is added and filled.
+- Month/year dates are accepted with no `Invalid Date`.
+- A current job ticks the box and skips the To date.
+- Two education entries are added.
+- An ambiguous school is *not* guessed.
+- Degree wording is mapped (Bachelor's Degree, MBA). Field of study, GPA and year-only dates are filled.
+- Skills are added.
+- The résumé is attached with the same name and size as the saved file.
+- Website and LinkedIn are filled.
+- Values survive blur.
+- With a blank month, the year is **not** typed and the field is reported as missing.
+- Save and Continue is never clicked.
 
-## Phase 1: My Information (start here)
+The mocks model Workday's markup from public knowledge of it. They are not a copy of Raymond James's page, so the manual phases below are still required.
+
+## Setup
+1. `chrome://extensions` → Developer mode → Load unpacked (or reload after updating).
+2. Create a Workday candidate account for the tenant (Raymond James requires one).
+
+## Phase 1: Résumé → profile (manual, your real résumé)
+| # | Step | Expected |
+|---|---|---|
+| 1.1 | Options → **Upload résumé** with your PDF | Banner: "Read N jobs, N education entries, N skills". Form filled |
+| 1.2 | Look for orange outlines | Only genuinely missing/uncertain fields (street, postal code, months not on the résumé, title/company if swapped) |
+| 1.3 | Check each job's title/company/dates against the résumé | Correct. Fix any errors and note them for parser improvements |
+| 1.4 | Same with a DOCX export of your résumé | Same results |
+| 1.5 | Fill the highlighted fields, reorder if needed, **Save profile** | "Saved." |
+| 1.6 | Close and reopen the options page | Everything persists. "Saved: <file>" shown |
+| 1.7 | Scanned/image-only PDF | Clear "no text could be read" message. Form unchanged |
+
+## Phase 2: Raymond James My Information
+| # | Step | Expected |
+|---|---|---|
+| 2.1 | Open the posting → Apply Manually → sign in | Button: "Autofill: My Information" |
+| 2.2 | Click Autofill | Panel groups results. Name, address, state, phone, email, how-did-you-hear and previous-worker filled and accepted |
+| 2.3 | Click **Save and Continue** yourself | No "required"/invalid errors on fields the panel listed as filled |
+| 2.4 | Return to this step after an earlier session | Differing remembered values appear under **Kept**. **Replace** overwrites them |
+
+## Phase 3: Raymond James My Experience (the reported failures)
+| # | Step | Expected |
+|---|---|---|
+| 3.1 | Autofill with "attach résumé" on and no file uploaded yet | Résumé attached and Workday shows it as uploaded. Filling starts after Workday finishes parsing it |
+| 3.2 | Work experience | One entry per job (Add Another clicked as needed). Values are in the right entry. Old "test" values listed as Kept → **Replace** fixes them |
+| 3.3 | Dates | From/To month+year show with no `Invalid Date`. A job without a month in the profile is listed under "Missing from your profile" and left empty |
+| 3.4 | Education | Entries added. School found through search, or listed as "no result"/"several matches" for you to pick. Degree and field of study selected. Years filled |
+| 3.5 | Skills, LinkedIn, websites | Filled. Skills not in Workday's list are listed by name |
+| 3.6 | Click **Save and Continue** | Workday reports no errors on fields the panel listed as filled |
+| 3.7 | If anything is wrong | Click **Copy page structure** in the panel and send the text with a description. It contains field ids/labels only, no values |
+
+## Phase 4: Questions & disclosures
 | # | Case | Expected |
 |---|---|---|
-| 1.1 | Open Apply → Apply Manually → My Information | Button reads "Autofill: My Information" |
-| 1.2 | Click Autofill | Name, address, email, phone filled. Country, state and phone type selected. "How did you hear" pill added. Previous worker = No |
-| 1.3 | Click Save and Continue (manually) | No "required field" errors for fields we filled. This confirms React state updated, not only the DOM |
-| 1.4 | Change country to Canada in profile and re-run | State list shows provinces. Province is selected or flagged |
-| 1.5 | Empty profile | Panel says the profile is empty. Nothing filled |
-| 1.6 | Tenant with extra required field (e.g. "Preferred name?") | Field outlined orange and listed in panel |
-| 1.7 | Run Autofill twice | Idempotent: no duplicate pills, values unchanged |
-| 1.8 | Newer-markup tenant (`id="name--legalName--firstName"`) | Same as 1.2 |
+| 4.1 | Authorized to work / sponsorship / 18+ | Answered from profile |
+| 4.2 | Employer-specific question | Listed under "Needs you", not guessed |
+| 4.3 | Terms/acknowledgement | Never ticked. Listed under "Needs you" |
+| 4.4 | Voluntary disclosures with the setting **off** (default) | Nothing answered. Each listed for you |
+| 4.5 | With the setting **on** | Your answers (or the employer's decline option) selected |
 
-## Phase 2: My Experience
+## Phase 5: Safety & privacy
 | # | Case | Expected |
 |---|---|---|
-| 2.1 | 2 jobs in profile, page shows 0 entries | Two "Work Experience" rows added and filled, including From/To dates |
-| 2.2 | "Currently work here" job | Checkbox ticked, To date left empty |
-| 2.3 | Resume already parsed (rows pre-exist) | Existing rows overwritten in order. No extra rows |
-| 2.4 | Education: degree not in Workday list | Degree outlined, school/field still filled |
-| 2.5 | Skills: one skill not in Workday list | Panel says "2/3 skills matched" |
-| 2.6 | LinkedIn + websites | LinkedIn field filled. GitHub/website added as Website rows |
-
-## Phase 3: Application Questions
-| # | Case | Expected |
-|---|---|---|
-| 3.1 | "Are you legally authorized to work in the US?" (dropdown) | Yes |
-| 3.2 | "Will you now or in the future require sponsorship?" (radio) | No |
-| 3.3 | Employer-specific question (e.g. "Willing to relocate?") | Not guessed. Outlined and listed |
-| 3.4 | Terms/acknowledgement checkbox | Never ticked. Listed as "review and accept yourself" |
-
-## Phase 4: Voluntary Disclosures & Self Identify
-| # | Case | Expected |
-|---|---|---|
-| 4.1 | Defaults (decline) | Each question gets the tenant's decline option, whatever its wording |
-| 4.2 | Specific answers set in profile | Matching options selected |
-| 4.3 | Disability form (CC-305) | Disability checkbox chosen, name filled, today's date filled |
-
-## Phase 5: Flow & safety
-| # | Case | Expected |
-|---|---|---|
-| 5.1 | Auto-fill-on-new-step **off**, click Save and Continue | Button label updates to the new step. Nothing filled until clicked |
-| 5.2 | Auto-fill-on-new-step **on** | Each new step fills about 1s after it appears. Review step is never filled |
-| 5.3 | Any step | The extension never clicks Next, Save and Continue, or Submit |
-| 5.4 | Non-Workday site | No button, no script (check DevTools Sources) |
-| 5.5 | Network (DevTools → Network, filter by extension) | Zero requests made by the extension |
-| 5.6 | Options: export → delete → import → save | Profile restored exactly |
-| 5.7 | Uninstall/reinstall | Profile gone |
+| 5.1 | Any step | Never clicks Next, Save and Continue, or Submit |
+| 5.2 | DevTools → Network while uploading a résumé on the options page | No requests |
+| 5.3 | Non-Workday site | No button, no script |
+| 5.4 | Options: Delete profile | Profile **and** saved résumé removed |
+| 5.5 | Copy page structure → paste into a text editor | No names, emails, dates or answers you entered |
 
 ## Regression log
-Record tenant URL (no personal data), step, field label, and what happened for every failure, then add a fixture reproducing it before fixing.
+For every failure, record the tenant (no personal data), the step, the field label and the panel message, plus the **Copy page structure** output. Add a fixture reproducing it before fixing.

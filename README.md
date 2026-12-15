@@ -4,27 +4,41 @@ A Chrome extension (Manifest V3) that fills Workday job applications from a prof
 
 ## Install (unpacked)
 1. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → select this folder.
-2. Click the extension's toolbar icon to open your profile and fill it in, then click **Save profile**.
+2. Click the extension's toolbar icon to open your profile. Either **Upload résumé** (PDF or DOCX) and review what was extracted, or type it in. Fields outlined in orange are missing or uncertain. Then click **Save profile**. The profile and the résumé file are reused for every application.
 3. Open a job on `*.myworkdayjobs.com`, click Apply, and sign in. A blue **Autofill** button appears at the bottom right. Click it on each step.
 
 ## What it fills
 | Workday step | Fields |
 |---|---|
 | My Information | How did you hear, previously employed, country, legal name, address, state, postal code, email, phone type, phone number |
-| My Experience | Work experience entries (adds rows as needed, including dates and "currently work here"), education entries, skills, LinkedIn, websites (GitHub, personal site) |
+| My Experience | Attaches your saved résumé. Adds and fills work experience entries (title, company, location, currently work here, month/year dates, description) and education entries (school search, degree, field of study search, GPA, years). Skills, LinkedIn, websites |
 | Application Questions | Work authorization, sponsorship, 18+, previous employment (matched by question text) |
-| Voluntary Disclosures / Self Identify | Gender, Hispanic/Latino, race, veteran, disability, name, today's date |
+| Voluntary Disclosures / Self Identify | **Only if you allow it in settings:** gender, Hispanic/Latino, race, veteran, disability, name, today's date. Otherwise listed for you to answer |
 | Review | Nothing. It never submits |
 
-After each run, a panel lists what it could not fill. Those fields get an **orange outline**, and fields it filled get a faint green one. Clicking a row in the panel scrolls to that field. Terms and consent checkboxes are always left for you.
+After each run, a panel groups the results:
+- **Validation errors:** the page shows an error on the field.
+- **Couldn't complete:** e.g. no matching option, or several equally good matches.
+- **Missing from your profile.**
+- **Needs you:** agreements, disclosures, questions it doesn't recognise, required fields left empty.
+- **Kept existing values:** values already on the page that differ from your profile.
+- **Filled and accepted:** counted, not listed.
+
+"Filled" means the page *kept* the value. The value is re-read after React re-renders, the selected item is checked, and no field error may be showing. Problem fields get an orange outline, kept ones a dashed blue one, and filled ones a faint green one. Click a row to scroll to its field.
+
+**Existing values are never overwritten silently.** Workday often restores data from an earlier session. If any was kept, the panel offers **Replace N kept values with my profile**. You can also turn on overwriting in settings.
+
+**Copy page structure** copies the step's field ids, labels and headings (no values you typed) so you can report a page the extension doesn't handle.
 
 Optional: turn on *"Fill each new step automatically"* on the options page. A `MutationObserver` notices when Workday swaps in the next step and fills it. You still click Save and Continue.
 
 ## How it handles Workday
 - **React inputs:** values are written through the native `HTMLInputElement` value setter, then `input`, `change` and `blur` events are dispatched so React's state updates. Assigning `.value` directly does not update it.
-- **Custom dropdowns** (`button[aria-haspopup=listbox]`): the extension clicks to open, waits for `[role=option]`, and picks the best match (exact > prefix > contains). Long virtualised lists like Country use type-ahead.
-- **Search prompts** (How did you hear, Skills, School): the extension types, presses Enter, picks the best option, and drills into categories when needed.
-- **Date spinbuttons:** native setter first, then falls back to keystrokes.
+- **Custom dropdowns** (`button[aria-haspopup=listbox]`): the extension clicks to open, waits for *newly shown* `[role=option]`s, and picks by preference (exact, in the order of the candidates; then prefix; then contains). Long virtualised lists use type-ahead. Degrees are mapped to Workday wording ("B.S." → "Bachelor's Degree", "Master of Business Administration" → "MBA").
+- **Search prompts** (school, field of study, skills, how did you hear): the extension types, presses Enter, waits for fresh results to stop changing, picks a strong match, and drills into categories when needed. It refuses to guess between tied matches. Success is confirmed by the selected pill.
+- **Segmented dates:** digits are sent as key events to each month/day/year spinbutton. Success is confirmed by `aria-valuenow` and the absence of the field's error message. A year is never typed without its month (that produced `Invalid Date: /2026`).
+- **Repeatable sections:** the extension clicks Add / Add Another until there are enough entries, waits for each new entry's inputs to render, and scopes each entry by `aria-labelledby` or by its heading, so values can't leak into a neighbouring entry.
+- **Résumé:** the saved file is attached to Workday's empty upload input through `DataTransfer`. Success is confirmed by Workday's uploaded-file item. After that, the extension waits for Workday's own résumé parsing to settle before filling.
 - **Finding fields:** known `data-automation-id`s and ids (old and new Workday markup) first, then the visible label text, so tenant-specific layouts still mostly work.
 - **Multi-step SPA:** a debounced `MutationObserver` on `document.body` re-detects the step (page automation ids, then the active progress-bar step).
 
@@ -33,13 +47,17 @@ Optional: turn on *"Fill each new step automatically"* on the options page. A `M
 manifest.json
 src/background.js           toolbar icon → options page
 src/content/dom.js          site-agnostic helpers: React-safe typing, clicks, matching, highlights
-src/content/profile.js      profile schema/defaults + chrome.storage.local (shared with options page)
+src/content/fill.js         site-agnostic fill + verify engine (text, select, listbox, radio, checkbox, file) and the results report
+src/content/profile.js      profile schema/defaults, settings, saved résumé (chrome.storage.local)
+src/resume/parse.js         résumé text → profile + review flags (pure function, unit-tested)
+src/resume/extract.js       PDF (pdf.js) / DOCX (zip + DecompressionStream) → text, in the browser
+vendor/pdfjs/               Mozilla pdf.js 4.10.38, unmodified (Apache-2.0)
 src/adapters/registry.js    adapter interface + registry
 src/adapters/workday.js     Workday adapter: step detection + per-step fillers
 src/content/main.js         floating button, report panel, MutationObserver (adapter-agnostic)
 src/content/overlay.css
-src/options/                profile editor (import/export/delete)
-test/e2e.js                 Playwright test: loads the extension against a mock Workday page
+src/options/                profile editor: résumé upload, review highlights, reorder, import/export/delete
+test/                       parser unit tests, options-page and Workday end-to-end tests, synthetic fixtures
 ```
 
 ## Adding Greenhouse, Lever and iCIMS later
@@ -57,13 +75,27 @@ The profile schema is ATS-neutral, so it does not need to change.
 
 ## Development
 ```
-npm test     # needs Playwright + Chromium installed
+npm test            # parser unit tests + two Playwright suites (needs Playwright + Chromium)
+npm run fixtures    # regenerate the synthetic résumé PDF/DOCX
 ```
-The test serves `test/fixtures/my-information.html` at a fake `acme.wd1.myworkdayjobs.com` URL with the extension loaded. It checks every field value, the highlighting of an unknown required field, and that Save and Continue was **not** clicked.
+- `test/parse.test.js`: parser on two résumé layouts (fake people).
+- `test/options.e2e.js`: on the real options page with the extension loaded: upload PDF, review highlights, edit, reorder, save, reload, check persistence and the stored file bytes, then upload DOCX.
+- `test/workday.e2e.js`: mock Workday steps served at a fake `*.myworkdayjobs.com` URL. The My Experience mock is deliberately strict:
+  - text inputs revert unless React-style input events fire
+  - date spinbuttons accept key presses only
+  - search results arrive asynchronously
+  - entries render after Add
+  - entry 1 holds old "test" data
+  
+  The test checks what the page accepted, the kept/replace flow, the résumé attachment, and that a missing month never produces `Invalid Date`.
+
+The mocks are modelled on Workday's markup, not copied from Raymond James's page. That page needs a sign-in, so it has to be checked by hand (see TEST_PLAN.md).
 
 ## Limitations
 - Workday tenants customise their questions, so unusual questions are highlighted for you instead of being guessed.
-- Resume upload is not automated, because browsers don't allow extensions to attach local files silently. Upload your resume yourself. Workday's resume parsing may then pre-fill parts of My Experience, and Autofill adds the rest.
-- Country and state values must match Workday's wording (e.g. "United States of America").
+- Résumé parsing is heuristic. Unusual layouts (multi-column, tables, text in images, scanned PDFs) may need more manual edits; the review highlights show where. Scanned PDFs have no text and are rejected with a message.
+- A school or skill that isn't in the employer's Workday list is reported, not substituted with "Other".
+- Country and state values must match Workday's wording (e.g. "United States of America"). The parser expands US state abbreviations.
+- Tested against mocks only, not yet against a live Workday tenant (see TEST_PLAN.md, Phase 2).
 
 Privacy: see [PRIVACY.md](PRIVACY.md). Test plan: see [TEST_PLAN.md](TEST_PLAN.md).

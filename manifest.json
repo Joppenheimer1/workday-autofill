@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Workday Autofill",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Fill Workday job applications from a profile stored only on your device. Never submits for you.",
   "permissions": ["storage"],
   "options_ui": { "page": "src/options/options.html", "open_in_tab": true },
@@ -13,6 +13,7 @@
       "js": [
         "src/content/dom.js",
         "src/content/profile.js",
+        "src/content/fill.js",
         "src/adapters/registry.js",
         "src/adapters/workday.js",
         "src/content/main.js"

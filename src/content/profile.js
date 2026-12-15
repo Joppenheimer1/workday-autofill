@@ -12,9 +12,12 @@
     },
     address: { line1: "", line2: "", city: "", state: "", postalCode: "", country: "United States of America" },
     links: { linkedin: "", github: "", website: "" },
-    education: [],   // { school, degree, field, gpa, startYear, endYear }
+    education: [],   // { school, degree, field, gpa, startMonth, startYear, endMonth, endYear, status: "Completed"|"In progress"|"" }
     experience: [],  // { title, company, location, current, startMonth, startYear, endMonth, endYear, description }
     skills: [],      // strings
+    certifications: [], // strings
+    languages: [],   // strings (spoken languages)
+    projects: [],    // { name, description }
     workAuth: {
       authorizedUS: "Yes", requireSponsorship: "No", over18: "Yes",
       previouslyEmployed: "No", howHeard: "LinkedIn",
@@ -44,5 +47,23 @@
     await chrome.storage.local.set({ profile: p });
   }
 
-  Object.assign(WA, { DEFAULT_PROFILE, loadProfile, saveProfile, mergeProfile: merge });
+  // Settings. Every default is the cautious choice.
+  const DEFAULT_SETTINGS = {
+    autoFillOnNewStep: false,
+    overwriteExisting: false, // keep values already on the page (e.g. Workday's saved data)
+    fillDisclosures: false,   // EEO / self-identification answers need explicit opt-in
+    attachResume: true,       // attach the saved résumé where the page has an empty upload box
+  };
+  async function loadSettings() {
+    const { settings } = await chrome.storage.local.get("settings");
+    return { ...DEFAULT_SETTINGS, ...settings };
+  }
+
+  // The original résumé file, kept separately: { name, type, size, data (base64), savedAt }
+  async function loadResume() {
+    const { resume } = await chrome.storage.local.get("resume");
+    return resume || null;
+  }
+
+  Object.assign(WA, { DEFAULT_PROFILE, DEFAULT_SETTINGS, loadProfile, saveProfile, loadSettings, loadResume, mergeProfile: merge });
 })();

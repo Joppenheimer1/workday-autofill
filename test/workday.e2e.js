@@ -1,0 +1,187 @@
+// Loads the unpacked extension in Chromium, serves mock Workday steps on a
+// *.myworkdayjobs.com URL, runs Autofill and checks what the *page* accepted.
+// Run: node test/workday.e2e.js
+const { chromium } = require("playwright");
+const assert = require("assert");
+const path = require("path");
+const fs = require("fs");
+const os = require("os");
+
+const EXT = path.resolve(__dirname, "..");
+const FIX = path.join(__dirname, "fixtures");
+const BASE = "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Engineer_R1/apply/applyManually";
+
+// The profile the résumé workflow produces for resume-a.pdf (see options.e2e.js), plus the
+// fields a résumé doesn't have.
+const PROFILE = {
+  personal: { firstName: "Jordan", middleName: "A", lastName: "Rivera", email: "jordan.rivera@example.com", phone: "6165550142", phoneType: "Mobile" },
+  address: { line1: "100 Example St", city: "Grand Rapids", state: "Michigan", postalCode: "49503", country: "United States of America" },
+  links: { linkedin: "https://linkedin.com/in/jordan-rivera-demo", github: "https://github.com/jrivera-demo" },
+  experience: [
+    { title: "Senior Relationship Manager", company: "Lakeshore Equipment Finance Inc.", location: "Detroit, MI", current: true, startMonth: "3", startYear: "2021", endMonth: "", endYear: "", description: "Managed a $120M portfolio." },
+    { title: "Credit Analyst", company: "Great Lakes Bank", location: "Lansing, MI", current: false, startMonth: "6", startYear: "2017", endMonth: "2", endYear: "2021", description: "Underwrote commercial loans." },
+  ],
+  education: [
+    { school: "University of Michigan", degree: "Bachelor of Business Administration", field: "Finance", gpa: "3.6", startMonth: "9", startYear: "2013", endMonth: "5", endYear: "2017", status: "Completed" },
+    { school: "Western Michigan University", degree: "Master of Business Administration", field: "", gpa: "", startMonth: "", startYear: "", endMonth: "5", endYear: "2027", status: "In progress" },
+  ],
+  skills: ["Credit Analysis", "Equipment Leasing", "Salesforce", "Excel", "SQL"],
+  workAuth: { howHeard: "LinkedIn", previouslyEmployed: "No" },
+};
+const RESUME = { name: "resume-a.pdf", type: "application/pdf", size: fs.statSync(path.join(FIX, "resume-a.pdf")).size,
+  data: fs.readFileSync(path.join(FIX, "resume-a.pdf")).toString("base64"), savedAt: new Date().toISOString() };
+
+const results = [];
+async function check(name, fn) {
+  try { await fn(); results.push(["ok  ", name]); } catch (e) { results.push(["FAIL", `${name}\n      ${e.message.split("\n").slice(0, 14).join("\n      ")}`]); }
+}
+
+(async () => {
+  const ctx = await chromium.launchPersistentContext(fs.mkdtempSync(path.join(os.tmpdir(), "wa-")), {
+    headless: true, channel: "chromium",
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  await ctx.route("https://*.myworkdayjobs.com/**", (r) => {
+    const step = new URL(r.request().url()).searchParams.get("step") || "my-information";
+    r.fulfill({ contentType: "text/html", body: fs.readFileSync(path.join(FIX, `${step}.html`)) });
+  });
+  let [sw] = ctx.serviceWorkers();
+  sw ||= await ctx.waitForEvent("serviceworker");
+  const setStore = (o) => sw.evaluate((o) => chrome.storage.local.set(o), o);
+
+  async function autofill(page, which = ".wa-btn") {
+    await page.locator(`#wa-root ${which}`).click();
+    await page.waitForFunction(() => {
+      const b = document.querySelector("#wa-root .wa-btn");
+      return b && !b.disabled && !b.textContent.includes("Filling");
+    }, null, { timeout: 90000 });
+  }
+  const groups = (page) => page.evaluate(() => [...document.querySelectorAll("#wa-root .wa-group")].map((g) => g.textContent.trim()));
+  const listed = (page) => page.evaluate(() => [...document.querySelectorAll("#wa-root .wa-misses li")].map((l) => l.textContent.trim()));
+
+  // ---------------------------------------------------------------- My Information
+  await setStore({ profile: PROFILE, resume: RESUME, settings: {} });
+  {
+    const page = await ctx.newPage();
+    await page.goto(BASE);
+    await page.locator("#wa-root .wa-btn").waitFor();
+    await autofill(page);
+    const r = await page.evaluate(() => {
+      const v = (id) => document.querySelector(`[data-automation-id="${id}"]`);
+      return {
+        firstName: v("legalNameSection_firstName").dataset.committed, city: v("addressSection_city").dataset.committed,
+        phone: v("phone-number").dataset.committed, country: v("countryDropdown").textContent, state: v("addressSection_countryRegion").textContent,
+        phoneType: v("phone-device-type").textContent, source: document.querySelector('[data-automation-id="selectedItem"]')?.textContent,
+        prevNo: document.getElementById("prevN").checked,
+        badge: document.querySelector('[data-automation-id="formField-extension"]').className, next: !!window.__nextClicked,
+      };
+    });
+    await check("My Information: text, dropdowns, prompt, radio accepted", () => assert.deepStrictEqual(
+      [r.firstName, r.city, r.phone, r.country, r.state, r.phoneType, r.source, r.prevNo],
+      ["Jordan", "Grand Rapids", "6165550142", "United States of America", "Michigan", "Mobile", "LinkedIn", true]));
+    await check("My Information: unknown required field flagged", () => assert.match(r.badge, /wa-unfilled/));
+    await check("My Information: never clicks Save and Continue", () => assert.strictEqual(r.next, false));
+    console.log("My Information panel:", await groups(page));
+    await page.close();
+  }
+
+  // ---------------------------------------------------------------- My Experience
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(BASE + "?step=my-experience");
+  await page.locator("#wa-root .wa-btn").waitFor();
+  await autofill(page);
+  const v = (id) => page.locator(`[id="${id}"]`).inputValue();
+  const now = (id) => page.locator(`[id="${id}"]`).getAttribute("aria-valuenow");
+  const pill = (id) => page.evaluate((id) => [...document.getElementById(id).closest("[data-automation-id=multiselectInputContainer]").querySelectorAll(".pill")].map((p) => p.textContent), id);
+  const g1 = await groups(page), l1 = await listed(page);
+  console.log("My Experience panel:", g1, "\n  ", l1.join("\n   "));
+
+  await check("existing 'test' values are kept, not overwritten, and reported", async () => {
+    assert.strictEqual(await v("workExperience-1--jobTitle"), "test");
+    assert.ok(l1.some((l) => /Work Experience 1: Job title.*Kept existing "test"/.test(l)));
+  });
+  await check("second job added with Add Another and filled", async () => {
+    assert.strictEqual(await v("workExperience-2--jobTitle"), "Credit Analyst");
+    assert.strictEqual(await v("workExperience-2--companyName"), "Great Lakes Bank");
+    assert.strictEqual(await v("workExperience-2--roleDescription"), "Underwrote commercial loans.");
+  });
+  await check("segmented dates accepted (keys only widget), no Invalid Date", async () => {
+    assert.deepStrictEqual([await now("workExperience-2--startDate-dateSectionMonth-input"), await now("workExperience-2--startDate-dateSectionYear-input"),
+      await now("workExperience-2--endDate-dateSectionMonth-input"), await now("workExperience-2--endDate-dateSectionYear-input")], ["6", "2017", "2", "2021"]);
+    assert.deepStrictEqual([await now("workExperience-1--startDate-dateSectionMonth-input"), await now("workExperience-1--startDate-dateSectionYear-input")], ["3", "2021"]);
+    const errs = await page.evaluate(() => [...document.querySelectorAll('[data-automation-id="errorMessage"]')].filter((e) => !e.hidden).map((e) => e.textContent));
+    assert.deepStrictEqual(errs, []);
+  });
+  await check("current job: checkbox ticked, To date skipped", async () =>
+    assert.strictEqual(await page.locator('[id="workExperience-1--currentlyWorkHere"]').isChecked(), true));
+  await check("two education entries added; ambiguous school NOT guessed", async () => {
+    assert.deepStrictEqual(await pill("education-1--schoolName"), []);
+    assert.ok(l1.some((l) => /Education 1: School.*Several matches/.test(l)), "ambiguity reported");
+    assert.deepStrictEqual(await pill("education-2--schoolName"), ["Western Michigan University"]);
+  });
+  await check("degree mapped to Workday wording; field, GPA, year-only dates", async () => {
+    assert.strictEqual(await page.locator('[id="education-1--degree"]').textContent(), "Bachelor's Degree");
+    assert.strictEqual(await page.locator('[id="education-2--degree"]').textContent(), "MBA");
+    assert.deepStrictEqual(await pill("education-1--fieldOfStudy"), ["Finance"]);
+    assert.strictEqual(await v("education-1--gradeAverage"), "3.6");
+    assert.deepStrictEqual([await now("education-1--firstYearAttended-dateSectionYear-input"), await now("education-1--lastYearAttended-dateSectionYear-input"),
+      await now("education-2--lastYearAttended-dateSectionYear-input")], ["2013", "2017", "2027"]);
+  });
+  await check("skills added from the search list", async () =>
+    assert.deepStrictEqual(await pill("skills--skills"), ["Credit Analysis", "Equipment Leasing", "Salesforce", "Excel", "SQL"]));
+  await check("résumé attached: same name and size as the saved file", async () => {
+    const up = await page.evaluate(() => window.__uploaded);
+    assert.deepStrictEqual(up, { name: "resume-a.pdf", size: RESUME.size, type: "application/pdf" });
+  });
+  await check("website + LinkedIn", async () => {
+    assert.strictEqual(await v("webAddress-1--url"), "https://github.com/jrivera-demo");
+    assert.strictEqual(await v("socialNetworkAccounts--linkedInAccount"), "https://linkedin.com/in/jordan-rivera-demo");
+  });
+  await check("values stick after blur (React-style revert didn't undo them)", async () => {
+    await page.locator('[id="workExperience-2--jobTitle"]').focus();
+    await page.locator('[id="socialNetworkAccounts--linkedInAccount"]').focus();
+    await page.locator("body").click();
+    assert.strictEqual(await v("workExperience-2--jobTitle"), "Credit Analyst");
+  });
+
+  // Replace kept values (user authorises it from the panel)
+  await autofill(page, ".wa-replace");
+  await check("'Replace kept values' overwrites the old test data", async () => {
+    assert.strictEqual(await v("workExperience-1--jobTitle"), "Senior Relationship Manager");
+    assert.strictEqual(await v("workExperience-1--companyName"), "Lakeshore Equipment Finance Inc.");
+    assert.strictEqual(await page.locator("#experience, .entries[data-kind=workExperience] > [role=group]").count(), 2);
+    assert.strictEqual(await page.evaluate(() => document.querySelectorAll("[data-automation-id=file-upload-item]").length), 1, "résumé not uploaded twice");
+  });
+  await check("never clicks Save and Continue; no page errors", async () => {
+    assert.strictEqual(await page.evaluate(() => !!window.__nextClicked), false);
+    assert.deepStrictEqual(errors, []);
+  });
+  await page.screenshot({ path: path.join(__dirname, "last-run.png"), fullPage: true });
+  await page.close();
+
+  // ---------------------------------------------------------------- month missing in profile
+  const noMonth = structuredClone(PROFILE);
+  noMonth.experience[1].endMonth = "";
+  await setStore({ profile: noMonth });
+  {
+    const p2 = await ctx.newPage();
+    await p2.goto(BASE + "?step=my-experience");
+    await p2.locator("#wa-root .wa-btn").waitFor();
+    await autofill(p2);
+    const l = await listed(p2);
+    await check("missing month: year NOT typed alone, reported as missing (the /2026 bug)", async () => {
+      assert.strictEqual(await p2.locator('[id="workExperience-2--endDate-dateSectionYear-input"]').getAttribute("aria-valuenow"), null);
+      assert.ok(l.some((x) => /Work Experience 2: To.*No month in your profile/.test(x)), l.join(" | "));
+      const errs = await p2.evaluate(() => [...document.querySelectorAll('[data-automation-id="errorMessage"]')].filter((e) => !e.hidden).map((e) => e.textContent));
+      assert.deepStrictEqual(errs, []);
+    });
+    await p2.close();
+  }
+
+  await ctx.close();
+  for (const [s, n] of results) console.log(s, n);
+  if (results.some(([s]) => s === "FAIL")) process.exit(1);
+  console.log("\nall Workday autofill tests passed");
+})();

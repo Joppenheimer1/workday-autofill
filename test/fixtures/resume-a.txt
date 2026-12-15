@@ -1,0 +1,24 @@
+Require stack:
+- /tmp/claude-0/s/703522868852/scratchpad/pdfjs/package/legacy/build/pdf.mjs".
+Jordan A. Rivera
+Grand Rapids, MI | jordan.rivera@example.com | (616) 555-0142
+linkedin.com/in/jordan-rivera-demo | github.com/jrivera-demo
+Professional Experience
+Senior Relationship Manager	March 2021 – Present
+Lakeshore Equipment Finance Inc.	Detroit, MI
+Managed a $120M portfolio of equipment leases for mid-market clients.
+Grew new originations 18% year over year.
+Credit Analyst	June 2017 – February 2021
+Great Lakes Bank	Lansing, MI
+Underwrote commercial loans up to $5M.
+Education
+University of Michigan	Sep 2013 – May 2017
+Bachelor of Business Administration in Finance, GPA: 3.6
+Western Michigan University	Expected May 2027
+Master of Business Administration
+Skills
+Credit Analysis, Equipment Leasing, Salesforce, Excel, SQL
+Certifications
+Certified Lease & Finance Professional (CLFP)
+Languages
+English, Spanish

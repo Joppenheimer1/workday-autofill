@@ -1,8 +1,12 @@
 {
   "name": "workday-autofill",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome extension (MV3) that fills Workday job applications from a local profile.",
-  "scripts": { "test": "node test/e2e.js" },
+  "scripts": {
+    "test": "node test/parse.test.js && node test/options.e2e.js && node test/workday.e2e.js",
+    "test:parse": "node test/parse.test.js",
+    "fixtures": "node test/make-fixtures.js"
+  },
   "license": "MIT"
 }

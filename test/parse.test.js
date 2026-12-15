@@ -1,0 +1,81 @@
+// Unit tests for the résumé parser on synthetic fixtures. Run: node test/parse.test.js
+const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
+const { parseResume } = require("../src/resume/parse.js");
+const read = (f) => fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8");
+
+let failed = 0;
+function check(name, fn) {
+  try { fn(); console.log("ok  ", name); } catch (e) { failed++; console.log("FAIL", name, "\n     ", e.message); }
+}
+
+// Layout A: text as pdf.js extracts it from resume-a.pdf
+const A = parseResume(read("resume-a.txt"));
+check("A personal", () => assert.deepStrictEqual(
+  [A.profile.personal.firstName, A.profile.personal.middleName, A.profile.personal.lastName, A.profile.personal.email, A.profile.personal.phone],
+  ["Jordan", "A", "Rivera", "jordan.rivera@example.com", "6165550142"]));
+check("A location + links", () => {
+  assert.strictEqual(A.profile.address.city, "Grand Rapids");
+  assert.strictEqual(A.profile.address.state, "Michigan");
+  assert.strictEqual(A.profile.links.linkedin, "https://linkedin.com/in/jordan-rivera-demo");
+  assert.strictEqual(A.profile.links.github, "https://github.com/jrivera-demo");
+});
+check("A two jobs, company/location below the title line", () => {
+  const [j1, j2] = A.profile.experience;
+  assert.strictEqual(A.profile.experience.length, 2);
+  assert.deepStrictEqual([j1.title, j1.company, j1.location, j1.current, j1.startMonth, j1.startYear],
+    ["Senior Relationship Manager", "Lakeshore Equipment Finance Inc.", "Detroit, MI", true, "3", "2021"]);
+  assert.deepStrictEqual([j2.title, j2.company, j2.startMonth, j2.startYear, j2.endMonth, j2.endYear],
+    ["Credit Analyst", "Great Lakes Bank", "6", "2017", "2", "2021"]);
+  assert.match(j1.description, /^Managed a \$120M portfolio/);
+  assert.doesNotMatch(j1.description, /Lakeshore/);
+});
+check("A education with GPA and expected degree", () => {
+  const [e1, e2] = A.profile.education;
+  assert.deepStrictEqual([e1.school, e1.degree, e1.field, e1.gpa, e1.startYear, e1.endYear, e1.status],
+    ["University of Michigan", "Bachelor of Business Administration", "Finance", "3.6", "2013", "2017", "Completed"]);
+  assert.deepStrictEqual([e2.school, e2.degree, e2.endMonth, e2.endYear, e2.status],
+    ["Western Michigan University", "Master of Business Administration", "5", "2027", "In progress"]);
+  assert.ok(A.flags["education.1.field"], "missing field of study is flagged, not invented");
+});
+check("A skills, certifications, languages", () => {
+  assert.deepStrictEqual(A.profile.skills, ["Credit Analysis", "Equipment Leasing", "Salesforce", "Excel", "SQL"]);
+  assert.deepStrictEqual(A.profile.certifications, ["Certified Lease & Finance Professional (CLFP)"]);
+  assert.deepStrictEqual(A.profile.languages, ["English", "Spanish"]);
+});
+
+// Layout B: same text as resume-b.docx
+const B = parseResume(read("resume-b.txt"));
+check("B personal (all-caps name, +1 phone)", () => assert.deepStrictEqual(
+  [B.profile.personal.firstName, B.profile.personal.lastName, B.profile.personal.phone, B.profile.address.city],
+  ["Priya", "Shah", "3125550199", "Chicago"]));
+check("B three jobs, inline 'Title | Company | Location'", () => {
+  const ex = B.profile.experience;
+  assert.strictEqual(ex.length, 3);
+  assert.deepStrictEqual([ex[0].title, ex[0].company, ex[0].current], ["Data Analyst", "Northwind Analytics LLC", true]);
+  assert.deepStrictEqual([ex[1].location, ex[1].startMonth, ex[1].endMonth, ex[1].endYear], ["Remote", "8", "12", "2021"]);
+  assert.deepStrictEqual([ex[2].title, ex[2].company], ["Intern", "Fabrikam Capital"]);
+});
+check("B never invents missing months", () => {
+  assert.strictEqual(B.profile.experience[2].startMonth, "");
+  assert.ok(B.flags["experience.2.startMonth"]);
+  assert.ok(B.flags["experience.2.endMonth"]);
+});
+check("B education + labelled skill lists + project", () => {
+  const e = B.profile.education[0];
+  assert.deepStrictEqual([e.school, e.degree, e.field, e.startYear, e.endYear], ["Northwestern University", "B.S.", "Statistics", "2014", "2018"]);
+  assert.deepStrictEqual(B.profile.skills, ["Python", "R", "SQL", "Tableau", "Power BI"]);
+  assert.strictEqual(B.profile.projects[0].name, "Transit Delay Predictor");
+});
+check("street address and postal code always flagged, never guessed", () => {
+  for (const r of [A, B]) { assert.ok(r.flags["address.line1"]); assert.strictEqual(r.profile.address.line1, undefined); }
+});
+check("empty input", () => {
+  const r = parseResume("");
+  assert.strictEqual(r.profile.experience.length, 0);
+  assert.ok(r.flags["personal.email"] && r.flags.experience);
+});
+
+if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
+console.log("\nall parser tests passed");

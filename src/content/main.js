@@ -18,7 +18,8 @@
     <div class="wa-panel" hidden>
       <div class="wa-panel-head"><strong>Workday Autofill</strong><button class="wa-x" title="Close">×</button></div>
       <div class="wa-summary"></div>
-      <ul class="wa-misses"></ul>
+      <div class="wa-groups"></div>
+      <div class="wa-actions"><button class="wa-replace" type="button" hidden></button><button class="wa-diag" type="button" title="Copies field ids, labels and headings only: no values you typed">Copy page structure</button></div>
       <p class="wa-note">Review everything, then click Save and Continue / Submit yourself.</p>
     </div>
     <button class="wa-btn" type="button" title="Fill this step from your saved profile">Autofill</button>`;
@@ -26,6 +27,33 @@
   const btn = host.querySelector(".wa-btn");
   const panel = host.querySelector(".wa-panel");
   host.querySelector(".wa-x").onclick = () => (panel.hidden = true);
+  const replaceBtn = host.querySelector(".wa-replace");
+  replaceBtn.onclick = () => run({ overwriteExisting: true });
+  host.querySelector(".wa-diag").onclick = async (e) => {
+    await navigator.clipboard.writeText(structureDump());
+    e.target.textContent = "Copied (no personal values)";
+  };
+
+  // Structure of the current step for bug reports: ids, automation ids, roles,
+  // labels and headings. Input values, selected options and uploaded file names
+  // are never included.
+  function structureDump() {
+    const out = [`step: ${adapter.detectStep(document)}`, `host: ${location.hostname}`];
+    const root = document.querySelector('[data-automation-id^="applyFlow"]') || document.body;
+    for (const el of root.querySelectorAll("[data-automation-id], [id], [role], label, legend, h1, h2, h3, h4, h5, input, button, textarea, select")) {
+      if (el.closest("#wa-root") || !WA.isVisible(el)) continue;
+      const bits = [el.tagName.toLowerCase()];
+      for (const a of ["data-automation-id", "id", "role", "type", "aria-haspopup", "aria-labelledby", "aria-required", "aria-invalid", "placeholder"]) {
+        const v = el.getAttribute(a);
+        if (v) bits.push(`${a}=${v.slice(0, 80)}`);
+      }
+      const textLike = /^(label|legend|h\d)$/i.test(el.tagName) || el.getAttribute("data-automation-id") === "errorMessage";
+      if (textLike) bits.push(`text="${el.textContent.trim().slice(0, 80)}"`);
+      if (el.tagName === "BUTTON" && !el.getAttribute("aria-haspopup")) bits.push(`text="${el.textContent.trim().slice(0, 40)}"`);
+      out.push(bits.join(" "));
+    }
+    return out.join("\n");
+  }
 
   function setButton(step) {
     btn.textContent = filling ? "Filling…" : step ? `Autofill: ${stepLabel(step)}` : "Autofill";
@@ -36,64 +64,82 @@
     voluntaryDisclosures: "Disclosures", selfIdentify: "Self Identify", review: "Review", unknown: "this step",
   })[s] || s;
 
+  const GROUPS = [
+    ["invalid", "Validation errors"],
+    ["fail", "Couldn't complete"],
+    ["missing", "Missing from your profile"],
+    ["manual", "Needs you"],
+    ["kept", "Kept existing values"],
+    ["ok", "Filled and accepted"],
+  ];
+
   function showReport(report, step) {
     panel.hidden = false;
-    const misses = report.misses;
-    panel.querySelector(".wa-summary").textContent =
-      step === "review" ? "Review page: nothing to fill. Check your answers and submit when ready."
-      : `${report.filled} field${report.filled === 1 ? "" : "s"} filled. ${misses.length ? `${misses.length} need your attention (outlined in orange):` : "Nothing left to fill on this step."}`;
-    const ul = panel.querySelector(".wa-misses");
-    ul.textContent = "";
-    for (const m of misses) {
-      const li = document.createElement("li");
-      li.textContent = `${m.label || "Field"}: ${m.reason}`;
-      li.onclick = () => m.el?.scrollIntoView({ behavior: "smooth", block: "center" });
-      ul.appendChild(li);
+    const groups = panel.querySelector(".wa-groups");
+    groups.textContent = "";
+    if (step === "review") {
+      panel.querySelector(".wa-summary").textContent = "Review page: nothing to fill. Check your answers and submit when ready.";
+      replaceBtn.hidden = true;
+      return;
     }
+    const ok = report.byKind("ok").length;
+    const problems = report.items.size - ok - report.byKind("kept").length;
+    panel.querySelector(".wa-summary").textContent =
+      `${ok} field${ok === 1 ? "" : "s"} filled and accepted by the page. ` +
+      (problems ? `${problems} need${problems === 1 ? "s" : ""} attention (orange outline).` : "Nothing else needs attention on this step.");
+    for (const [kind, title] of GROUPS) {
+      const list = report.byKind(kind);
+      if (!list.length) continue;
+      const h = document.createElement("div");
+      h.className = `wa-group wa-g-${kind}`;
+      h.innerHTML = `<span></span> <span class="wa-count"></span>`;
+      h.firstChild.textContent = title;
+      h.lastChild.textContent = `(${list.length})`;
+      groups.appendChild(h);
+      if (kind === "ok") continue; // successes are counted, not listed
+      const ul = document.createElement("ul");
+      ul.className = "wa-misses";
+      for (const m of list) {
+        const li = document.createElement("li");
+        li.textContent = `${m.label || "Field"} `;
+        if (m.reason) { const sm = document.createElement("small"); sm.textContent = `· ${m.reason}`; li.appendChild(sm); }
+        li.onclick = () => m.el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        ul.appendChild(li);
+      }
+      groups.appendChild(ul);
+    }
+    const kept = report.byKind("kept").length;
+    replaceBtn.hidden = !kept;
+    replaceBtn.textContent = `Replace ${kept} kept value${kept === 1 ? "" : "s"} with my profile`;
   }
 
   // ---------------------------------------------------------------- fill
-  function makeReport() {
-    const touched = new Set();
-    const r = {
-      filled: 0, misses: [], touched,
-      ok(el, label) { touched.add(el); r.filled++; WA.markFilled(el); },
-      miss(el, label, reason) {
-        if (touched.has(el) && !el.classList.contains("wa-filled")) return; // already reported
-        touched.add(el);
-        r.misses.push({ el, label, reason });
-        WA.markUnfilled(el, reason);
-      },
-    };
-    return r;
-  }
-
-  async function run() {
+  async function run(override = {}) {
     if (filling) return;
     const step = adapter.detectStep(document);
     if (!step) return;
     filling = true; setButton(step);
-    const report = makeReport();
+    const report = WA.fill.makeReport();
     try {
-      const profile = await WA.loadProfile();
+      const [profile, saved, resume] = await Promise.all([WA.loadProfile(), WA.loadSettings(), WA.loadResume()]);
       if (!profile.personal.firstName && !profile.personal.email) {
         panel.hidden = false;
-        panel.querySelector(".wa-summary").textContent = "Your profile is empty. Click the extension icon to fill it in first.";
-        panel.querySelector(".wa-misses").textContent = "";
+        panel.querySelector(".wa-summary").textContent = "Your profile is empty. Click the extension icon to set it up (you can upload your résumé there).";
+        panel.querySelector(".wa-groups").textContent = "";
         return;
       }
       WA.clearMarks();
-      await adapter.fillStep(step, profile, report);
+      await adapter.fillStep(step, profile, report, { settings: { ...saved, ...override }, resume });
       showReport(report, step);
     } catch (e) {
       console.error("[Workday Autofill]", e);
       panel.hidden = false;
-      panel.querySelector(".wa-summary").textContent = "Something went wrong while filling. Fields filled so far are kept.";
+      panel.querySelector(".wa-summary").textContent = "Something went wrong while filling. Fields filled so far are kept; see the outlines.";
     } finally {
       filling = false; setButton(adapter.detectStep(document));
     }
   }
-  btn.addEventListener("click", run);
+  btn.addEventListener("click", () => run());
 
   // ---------------------------------------------------------------- step watcher
   // Workday is a single-page app: steps swap in without a page load. Watch the

@@ -69,7 +69,13 @@
     return best;
   }
 
+  // `wanted` may be a preference-ordered list: an exact match for an earlier
+  // entry wins over an exact match for a later one.
   function bestOption(options, wanted, textOf = (o) => o.textContent) {
+    for (const w of [].concat(wanted)) {
+      const exact = options.find((o) => norm(textOf(o)) === norm(w));
+      if (exact) return exact;
+    }
     let best = null, score = 0;
     for (const o of options) {
       const s = matchScore(textOf(o), wanted);
@@ -105,8 +111,8 @@
     el.removeAttribute("data-wa-reason");
   }
   function clearMarks(root = document) {
-    root.querySelectorAll(".wa-unfilled,.wa-filled").forEach((e) => {
-      e.classList.remove("wa-unfilled", "wa-filled");
+    root.querySelectorAll(".wa-unfilled,.wa-filled,.wa-kept").forEach((e) => {
+      e.classList.remove("wa-unfilled", "wa-filled", "wa-kept");
       e.removeAttribute("data-wa-reason");
     });
   }

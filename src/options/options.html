@@ -12,6 +12,17 @@
     <p>Your profile is stored only in this browser (<code>chrome.storage.local</code>). Nothing is sent anywhere. The extension never submits an application for you.</p>
   </header>
 
+  <section id="resume-card">
+    <h2>Résumé</h2>
+    <p class="hint">Upload a PDF or DOCX résumé to fill in the profile below. It's read on this device; nothing is uploaded. The file is kept in this browser so it can be attached to applications for you.</p>
+    <div class="resume-row">
+      <label class="button primary">Upload résumé <input type="file" id="resume-file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label>
+      <span id="resume-saved"></span>
+      <button type="button" id="resume-remove" hidden>Remove saved résumé</button>
+    </div>
+    <div id="review" role="status" hidden></div>
+  </section>
+
   <form id="form" autocomplete="off">
     <section>
       <h2>Personal</h2>
@@ -61,7 +72,20 @@
 
     <section>
       <h2>Skills</h2>
-      <label class="wide">One per line or comma-separated <textarea id="skills" rows="3"></textarea></label>
+      <label class="wide">One per line or comma-separated <textarea id="skills" data-list="skills" rows="3"></textarea></label>
+    </section>
+
+    <section>
+      <h2>Certifications &amp; languages</h2>
+      <div class="grid">
+        <label>Certifications (one per line) <textarea id="certifications" data-list="certifications" rows="3"></textarea></label>
+        <label>Languages (one per line or comma-separated) <textarea id="languages" data-list="languages" rows="3"></textarea></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Projects <button type="button" class="add" data-list="projects">+ Add</button></h2>
+      <div id="projects"></div>
     </section>
 
     <section>
@@ -93,6 +117,9 @@
     <section>
       <h2>Behaviour</h2>
       <label class="check"><input type="checkbox" id="autoFillOnNewStep"> Fill each new step automatically when it appears (you still click Save and Continue / Submit)</label>
+      <label class="check"><input type="checkbox" id="overwriteExisting"> Replace values already on the page (otherwise they're kept and listed for you)</label>
+      <label class="check"><input type="checkbox" id="attachResume"> Attach my saved résumé where an application has an empty résumé upload</label>
+      <label class="check"><input type="checkbox" id="fillDisclosures"> Answer voluntary disclosure / self-identification questions with my answers above (off: left for you)</label>
     </section>
 
     <footer>
@@ -119,7 +146,7 @@
       <label>End year <input type="number" min="1950" max="2100" data-f="endYear"></label>
       <label class="wide">Description <textarea rows="3" data-f="description"></textarea></label>
     </div>
-    <button type="button" class="remove">Remove</button>
+    <div class="entry-actions"><button type="button" class="up" title="Move up">↑</button><button type="button" class="down" title="Move down">↓</button><button type="button" class="remove">Remove</button></div>
   </div>
 </template>
 
@@ -130,14 +157,29 @@
       <label>Degree <input data-f="degree" placeholder="Bachelor's Degree"></label>
       <label>Field of study <input data-f="field"></label>
       <label>GPA <input data-f="gpa"></label>
+      <label>Status <select data-f="status"><option value="">Unknown</option><option>Completed</option><option>In progress</option></select></label>
+      <label>Start month <input type="number" min="1" max="12" data-f="startMonth"></label>
       <label>Start year <input type="number" data-f="startYear"></label>
-      <label>End year <input type="number" data-f="endYear"></label>
+      <label>End / graduation month <input type="number" min="1" max="12" data-f="endMonth"></label>
+      <label>End / graduation year <input type="number" data-f="endYear"></label>
     </div>
-    <button type="button" class="remove">Remove</button>
+    <div class="entry-actions"><button type="button" class="up" title="Move up">↑</button><button type="button" class="down" title="Move down">↓</button><button type="button" class="remove">Remove</button></div>
+  </div>
+</template>
+
+<template id="tpl-projects">
+  <div class="entry">
+    <div class="grid">
+      <label>Name <input data-f="name"></label>
+      <label class="wide">Description <textarea rows="2" data-f="description"></textarea></label>
+    </div>
+    <div class="entry-actions"><button type="button" class="up" title="Move up">↑</button><button type="button" class="down" title="Move down">↓</button><button type="button" class="remove">Remove</button></div>
   </div>
 </template>
 
 <script src="../content/profile.js"></script>
+<script src="../resume/parse.js"></script>
 <script src="options.js"></script>
+<script type="module" src="resume-upload.js"></script>
 </body>
 </html>

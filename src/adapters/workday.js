@@ -1,13 +1,13 @@
 // Workday adapter.
 //
-// Workday renders its apply flow with React. Fields have stable
-// `data-automation-id` attributes (older tenants, e.g. "legalNameSection_firstName")
-// or stable ids (newer tenants, e.g. "name--legalName--firstName"). We try those
-// first and fall back to matching the visible label text, so a tenant that
-// renames or reorders fields still mostly works.
+// Workday's apply flow is a React SPA. Fields carry stable `data-automation-id`s
+// (older tenants, e.g. "legalNameSection_firstName") or ids (newer tenants,
+// e.g. "name--legalName--firstName", "workExperience-2--jobTitle"). We use those
+// first, then visible label text, always scoped to the right section/entry.
 (() => {
   const WA = window.WA;
-  const { sleep, norm, isVisible, waitFor, typeInto, setChecked, bestOption, click, pressKey, matchScore } = WA;
+  const F = WA.fill;
+  const { sleep, norm, isVisible, waitFor, matchScore, click, pressKey } = WA;
 
   // ---------------------------------------------------------------- step detection
   const STEP_PAGES = [
@@ -20,8 +20,7 @@
   ];
 
   function activeStepTitle(doc) {
-    const el = doc.querySelector('[data-automation-id="progressBarActiveStep"]') ||
-      doc.querySelector('[aria-current="step"]');
+    const el = doc.querySelector('[data-automation-id="progressBarActiveStep"]') || doc.querySelector('[aria-current="step"]');
     if (el) return norm(el.textContent);
     const h = [...doc.querySelectorAll("h2,h3")].find(isVisible);
     return h ? norm(h.textContent) : "";
@@ -31,18 +30,14 @@
     for (const [name, sel] of STEP_PAGES) if (doc.querySelector(sel)) return name;
     const title = activeStepTitle(doc);
     for (const [name, , re] of STEP_PAGES) if (re.test(title)) return name;
-    // Step pages render a "Save and Continue" / "Next" button.
-    if (doc.querySelector('[data-automation-id="pageFooterNextButton"],[data-automation-id="bottom-navigation-next-button"]'))
-      return "unknown";
+    if (doc.querySelector('[data-automation-id="pageFooterNextButton"],[data-automation-id="bottom-navigation-next-button"]')) return "unknown";
     return null;
   }
 
   // ---------------------------------------------------------------- field lookup
-  // A "field" = the container with the label plus its control.
   function fieldContainers(scope) {
     const set = new Set();
     scope.querySelectorAll('[data-automation-id^="formField-"], [data-automation-id="formField"], fieldset').forEach((c) => set.add(c));
-    // Newer tenants: div wrapping a <label for=...>
     scope.querySelectorAll("label[for]").forEach((l) => {
       const c = l.closest('[data-automation-id^="formField"]') || l.parentElement?.parentElement;
       if (c) set.add(c);
@@ -55,34 +50,44 @@
     return norm((l || container).textContent).replace(/\s*\*\s*$/, "");
   }
 
+  const containerOf = (el) =>
+    el.closest('[data-automation-id^="formField"]') || el.closest("fieldset") || el.closest('[role="group"]') || el.parentElement;
+
   function controlOf(container) {
     const dd = container.querySelector('button[aria-haspopup="listbox"], [data-automation-id$="Dropdown"] button, button[data-automation-id*="dropdown" i]');
     if (dd) return { kind: "dropdown", el: dd };
     const prompt = container.querySelector('[data-automation-id="multiselectInputContainer"] input, input[data-uxi-widget-type="selectinput"], input[placeholder="Search"]');
     if (prompt) return { kind: "prompt", el: prompt };
+    if (container.querySelector('[data-automation-id^="dateSection"]')) return { kind: "date", el: container };
     const radios = container.querySelectorAll('input[type="radio"]');
     if (radios.length) return { kind: "radio", el: container, radios: [...radios] };
     const checks = container.querySelectorAll('input[type="checkbox"]');
-    if (checks.length) return { kind: "checkbox", el: container, checks: [...checks] };
+    if (checks.length) return { kind: "checkbox", el: checks[0], checks: [...checks] };
+    const file = container.querySelector('input[type="file"]');
+    if (file) return { kind: "file", el: file };
     const sel = container.querySelector("select");
     if (sel) return { kind: "select", el: sel };
-    const month = container.querySelector('[data-automation-id="dateSectionMonth-input"]');
-    if (month) return { kind: "date", el: container };
-    const input = container.querySelector('input:not([type="hidden"]):not([type="file"]), textarea');
+    const input = container.querySelector('input:not([type="hidden"]), textarea');
     if (input) return { kind: "text", el: input };
     return null;
   }
 
-  // Find by automation id / id first, then by label regex.
-  function findField(scope, { ids = [], label }) {
-    for (const id of ids) {
-      const el = scope.querySelector(`[data-automation-id="${id}"], [id="${id}"], [data-automation-id="formField-${id}"]`);
-      if (el && isVisible(el)) {
-        const container = el.closest('[data-automation-id^="formField"]') || el.closest("fieldset") || el.parentElement;
-        const ctl = el.matches("input,textarea,select") ? { kind: el.type === "checkbox" ? "checkbox" : "text", el, checks: [el] }
-          : el.matches("button") ? { kind: "dropdown", el } : controlOf(el);
-        if (ctl) return { container, ...ctl };
-      }
+  // ids: exact data-automation-id / id values; idSuffix: "--jobTitle" style suffixes
+  // (newer tenants number ids per entry); label: regex on the visible label.
+  function findField(scope, { ids = [], idSuffix = [], label }) {
+    const candidates = [
+      ...ids.map((id) => `[data-automation-id="${id}"], [id="${id}"], [data-automation-id="formField-${id}"]`),
+      ...idSuffix.map((s) => `[id$="${s}"], [data-automation-id$="${s}"]`),
+    ];
+    for (const sel of candidates) {
+      const el = [...scope.querySelectorAll(sel)].find(isVisible);
+      if (!el) continue;
+      const container = el.matches('[data-automation-id^="formField-"]') ? el : containerOf(el);
+      const ctl = el.matches("input[type=checkbox]") ? { kind: "checkbox", el, checks: [el] }
+        : el.matches("input,textarea") && !el.closest('[data-automation-id="multiselectInputContainer"]') && !el.matches('[data-automation-id^="dateSection"]') ? { kind: "text", el }
+        : el.matches("button") ? { kind: "dropdown", el }
+        : controlOf(container);
+      if (ctl) return { container, ...ctl };
     }
     if (label) {
       for (const c of fieldContainers(scope)) {
@@ -95,140 +100,141 @@
     return null;
   }
 
-  // ---------------------------------------------------------------- control fillers
-  const listboxOpen = () =>
-    [...document.querySelectorAll('[role="listbox"], [data-automation-id="activeListContainer"]')].find(isVisible);
-  const visibleOptions = () =>
-    [...document.querySelectorAll('[role="option"], [data-automation-id="promptOption"], [data-automation-id="menuItem"]')].filter(isVisible);
-  const closePopups = () => pressKey(document.activeElement || document.body, "Escape");
+  // ---------------------------------------------------------------- Workday widgets
+  const pills = (container) =>
+    [...container.querySelectorAll('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li, [data-automation-id="DELETE_charm"]')]
+      .filter(isVisible).map((p) => p.textContent.trim()).filter(Boolean);
 
-  async function fillDropdown(btn, wanted) {
-    if (btn.getAttribute("aria-disabled") === "true" || btn.disabled) return false;
-    if (matchScore(btn.textContent, wanted) >= 3) return true; // already set
-    click(btn);
-    const lb = await waitFor(listboxOpen, { timeout: 2000 });
-    if (!lb) return false;
-    await waitFor(() => visibleOptions().length, { timeout: 1500 });
-    let opt = bestOption(visibleOptions(), wanted);
-    if (!opt) {
-      // Long lists (country) are virtualised. Workday supports type-ahead.
-      const target = [].concat(wanted)[0] || "";
-      for (const ch of String(target).slice(0, 6)) { pressKey(lb, ch); await sleep(40); }
-      await sleep(250);
-      opt = bestOption(visibleOptions(), wanted);
+  // Search prompt (school, field of study, skills, "how did you hear"):
+  // type → Enter → wait for fresh results → pick the best → verify a pill appears.
+  async function prompt(input, container, wanted, { overwrite = false, minScore = 2, multi = false } = {}) {
+    const terms = [].concat(wanted).filter(Boolean);
+    if (!terms.length) return { status: "fail", detail: "Nothing to search for" };
+    const have = pills(container);
+    if (have.some((p) => matchScore(p, terms) >= 2)) return { status: "ok", detail: "already set" };
+    if (have.length && !multi && !overwrite) return { status: "kept", existing: have.join(", ") };
+    if (have.length && !multi && overwrite) {
+      for (const x of container.querySelectorAll('[data-automation-id="DELETE_charm"], [aria-label^="Delete" i], [aria-label^="Remove" i]')) click(x);
+      await waitFor(() => !pills(container).length, { timeout: 1500 });
     }
-    if (!opt) { closePopups(); return false; }
-    click(opt);
-    await sleep(250);
-    return !listboxOpen() || matchScore(btn.textContent, wanted) > 0;
-  }
-
-  // Searchable "prompt" (e.g. How did you hear about us, Skills, School).
-  async function fillPrompt(input, wanted, { exact = false } = {}) {
-    const term = [].concat(wanted)[0];
-    if (!term) return false;
-    await typeInto(input, term);
-    input.focus();
-    pressKey(input, "Enter");
-    for (let depth = 0; depth < 3; depth++) {
-      await waitFor(() => visibleOptions().length, { timeout: 2500 });
-      const opts = visibleOptions();
-      const opt = bestOption(opts, wanted);
-      if (!opt || (exact && matchScore(opt.textContent, wanted) < 3)) { closePopups(); return false; }
-      click(opt.querySelector('input[type="radio"],input[type="checkbox"]') || opt);
-      await sleep(400);
-      // Category options (with a chevron) open a sub-list; selected leaves close it
-      // or show a pill.
-      const pill = input.closest('[data-automation-id^="formField"]')?.querySelector('[data-automation-id="selectedItem"], [data-automation-id="DELETE_charm"]');
-      if (pill || !listboxOpen()) { closePopups(); return true; }
-    }
-    closePopups();
-    return false;
-  }
-
-  function labelFor(input) {
-    if (input.id) {
-      const l = document.querySelector(`label[for="${CSS.escape(input.id)}"]`);
-      if (l) return l.textContent;
-    }
-    return input.closest("label")?.textContent || input.getAttribute("aria-label") || input.parentElement?.textContent || "";
-  }
-
-  function fillRadio(radios, wanted) {
-    const r = bestOption(radios, wanted, labelFor);
-    if (!r) return false;
-    return setChecked(r, true);
-  }
-
-  async function fillDate(container, month, year) {
-    const m = container.querySelector('[data-automation-id="dateSectionMonth-input"]');
-    const y = container.querySelector('[data-automation-id="dateSectionYear-input"]');
-    let ok = true;
-    for (const [el, val] of [[m, month], [y, year]]) {
-      if (!el || !val) { if (el) ok = false; continue; }
-      // Spinbuttons ignore setter writes on some tenants; type digits as keys.
-      if (!(await typeInto(el, String(val).padStart(el === m ? 2 : 4, "0")))) {
-        el.focus();
-        for (const ch of String(val)) pressKey(el, ch);
+    // Try the full term, then a shorter one (search is often word-prefix based).
+    const searches = [...new Set([terms[0], terms[0].split(/\s+/).slice(0, 3).join(" ")])];
+    for (const term of searches) {
+      await F.closePopups();
+      const stale = new Set(F.visibleOptions());
+      const before = pills(container).length;
+      input.focus();
+      await F.text(input, term, { overwrite: true });
+      input.focus();
+      pressKey(input, "Enter");
+      for (let depth = 0; depth < 3; depth++) {
+        const opts = (await F.freshOptions(stale, 5000)).filter((o) => !/^no items|no results/i.test(o.textContent.trim()));
+        if (!opts.length) break;
+        let best = null, score = 0;
+        for (const o of opts) { const s = matchScore(o.textContent, terms); if (s > score) { best = o; score = s; } }
+        if (!best || score < minScore) break;
+        const ties = opts.filter((o) => matchScore(o.textContent, terms) === score);
+        if (score < 3 && ties.length > 1) {
+          await F.closePopups();
+          return { status: "fail", detail: `Several matches (${ties.slice(0, 3).map((o) => o.textContent.trim()).join("; ")}): choose one` };
+        }
+        opts.forEach((o) => stale.add(o));
+        const chosen = best.textContent.trim();
+        click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
+        const done = await waitFor(() => pills(container).length > before, { timeout: 1500 });
+        if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
+        // A category was opened instead of a leaf: loop and pick inside it.
       }
+      await F.closePopups();
     }
-    return ok;
+    return { status: "fail", detail: `No search result matching "${terms[0]}": choose it manually` };
   }
 
-  async function fillField(field, value) {
-    if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) return false;
-    switch (field.kind) {
-      case "text": return typeInto(field.el, value);
-      case "dropdown": return fillDropdown(field.el, value);
-      case "prompt": return fillPrompt(field.el, value);
-      case "radio": return fillRadio(field.radios, value);
-      case "select": {
-        const o = bestOption([...field.el.options], value);
-        if (!o) return false;
-        WA.setNativeValue(field.el, o.value);
-        field.el.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
-      }
-      case "checkbox": {
-        if (typeof value === "boolean") return setChecked(field.checks[0], value);
-        const c = bestOption(field.checks, value, labelFor);
-        return c ? setChecked(c, true) : false;
-      }
-      default: return false;
+  // Segmented date (month / day / year spinbuttons). Never types a year without
+  // the month when the field has a month segment: that is what produced
+  // "Invalid Date: /2026".
+  async function date(container, { month, year, day }, { overwrite = false } = {}) {
+    const seg = (n) => container.querySelector(`[data-automation-id="dateSection${n}-input"]`);
+    const parts = [["Month", seg("Month"), month, 2], ["Day", seg("Day"), day, 2], ["Year", seg("Year"), year, 4]].filter((p) => p[1]);
+    if (!parts.length) return { status: "fail", detail: "No date inputs" };
+    const missing = parts.filter((p) => !p[2]).map((p) => p[0].toLowerCase());
+    if (missing.length) return { status: "missing", detail: `No ${missing.join("/")} in your profile` };
+    const valueOf = (el) => el.getAttribute("aria-valuenow") || el.value;
+    const existing = parts.map((p) => valueOf(p[1])).filter(Boolean);
+    const wanted = parts.map((p) => String(+p[2]));
+    if (existing.length === parts.length && parts.every((p, i) => +valueOf(p[1]) === +wanted[i])) return { status: "ok", detail: "already set" };
+    if (existing.length && !overwrite) return { status: "kept", existing: parts.map((p) => valueOf(p[1]) || "?").join("/") };
+    for (const [, el, v, width] of parts) {
+      const display = container.querySelector(`[data-automation-id="${el.dataset.automationId.replace("-input", "-display")}"]`);
+      click(display && isVisible(display) ? display : el);
+      el.focus();
+      // Clear, then type digits as key events (spinbuttons listen for keys).
+      el.select?.();
+      pressKey(el, "Backspace");
+      if (el.value) { WA.setNativeValue(el, ""); el.dispatchEvent(new Event("input", { bubbles: true })); }
+      await F.typeKeys(el, String(v).padStart(width, "0"));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const last = parts.at(-1)[1];
+    last.blur();
+    last.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    await F.settle(container, { quiet: 150, max: 1500 });
+    const ok = parts.every((p, i) => +valueOf(p[1]) === +wanted[i]);
+    const err = F.fieldError(container);
+    if (err) return { status: "fail", detail: err };
+    return ok ? { status: "ok" } : { status: "fail", detail: "Date wasn't accepted" };
+  }
+
+  async function fillField(f, value, ctx, opts = {}) {
+    const o = { overwrite: ctx.settings.overwriteExisting, ...opts };
+    switch (f.kind) {
+      case "text": return F.text(f.el, value, o);
+      case "dropdown": return F.listbox(f.el, value, o);
+      case "prompt": return prompt(f.el, f.container, value, o);
+      case "radio": return F.radio(f.radios, value, o);
+      case "select": return F.nativeSelect(f.el, value, o);
+      case "checkbox":
+        if (typeof value === "boolean") return F.checkbox(f.el, value);
+        { const c = WA.bestOption(f.checks, value, F.labelFor); return c ? F.checkbox(c, true) : { status: "fail", detail: "No matching option" }; }
+      case "date": return date(f.container, value, o);
+      default: return { status: "fail", detail: `Unsupported field type ${f.kind}` };
     }
   }
 
-  // Fill a list of {label, ids, value} specs in a scope and report each.
-  async function fillSpecs(scope, specs, report) {
+  const empty = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+
+  async function fillSpecs(scope, specs, report, ctx) {
     for (const s of specs) {
       const f = findField(scope, s);
-      if (!f) continue; // field not on this tenant/step: not an error
-      if (s.value === undefined || s.value === "" || s.value === null) {
-        report.miss(f.container, s.name, "No value in your profile");
+      if (!f) continue; // not on this tenant / step
+      const blank = empty(s.value) || (typeof s.value === "object" && !Array.isArray(s.value) && Object.values(s.value).every(empty));
+      if (blank && s.optional) continue;
+      if (blank) {
+        report.missing(f.container, s.name);
         continue;
       }
-      let ok = false;
-      try { ok = await fillField(f, s.value); } catch (e) { console.warn("[Workday Autofill]", s.name, e); }
-      ok ? report.ok(f.container, s.name) : report.miss(f.container, s.name, "Couldn't match a value");
+      let res;
+      try { res = await fillField(f, s.value, ctx, s.opts); } catch (e) { console.warn("[Workday Autofill]", s.name, e); res = { status: "fail", detail: "Error while filling" }; }
+      if (res.status === "missing") report.missing(f.container, s.name, res.detail);
+      else report.result(f.container, s.name, res);
     }
   }
 
-  // ---------------------------------------------------------------- steps
-  async function fillMyInformation(p, report) {
-    const scope = document;
+  // ---------------------------------------------------------------- My Information
+  async function fillMyInformation(p, report, ctx) {
     // Country first: it re-renders the address and phone sections.
-    await fillSpecs(scope, [
+    await fillSpecs(document, [
       { name: "Country", ids: ["countryDropdown", "country--country"], label: /^country( region)?$/, value: p.address.country },
-    ], report);
-    await sleep(600);
-    await fillSpecs(scope, [
+    ], report, ctx);
+    await F.settle(document.body, { quiet: 300, max: 3000 });
+    await fillSpecs(document, [
       { name: "How did you hear", ids: ["sourceDropdown", "source--source"], label: /how did you hear/, value: p.workAuth.howHeard },
       { name: "Previously employed", ids: ["previousWorker", "candidateIsPreviousWorker"], label: /previously (worked|been employed)|former (employee|worker)/, value: p.workAuth.previouslyEmployed },
       { name: "First name", ids: ["legalNameSection_firstName", "name--legalName--firstName"], label: /^(legal )?first name|^given name/, value: p.personal.firstName },
-      { name: "Middle name", ids: ["legalNameSection_middleName", "name--legalName--middleName"], label: /^middle name/, value: p.personal.middleName || undefined },
+      { name: "Middle name", ids: ["legalNameSection_middleName", "name--legalName--middleName"], label: /^middle name/, value: p.personal.middleName, optional: true },
       { name: "Last name", ids: ["legalNameSection_lastName", "name--legalName--lastName"], label: /^(legal )?last name|^family name|^surname/, value: p.personal.lastName },
       { name: "Address line 1", ids: ["addressSection_addressLine1", "address--addressLine1"], label: /^address line 1|^street/, value: p.address.line1 },
-      { name: "Address line 2", ids: ["addressSection_addressLine2", "address--addressLine2"], label: /^address line 2/, value: p.address.line2 || undefined },
+      { name: "Address line 2", ids: ["addressSection_addressLine2", "address--addressLine2"], label: /^address line 2/, value: p.address.line2, optional: true },
       { name: "City", ids: ["addressSection_city", "address--city"], label: /^city|^town/, value: p.address.city },
       { name: "State", ids: ["addressSection_countryRegion", "address--countryRegion"], label: /^state|^province|^region/, value: p.address.state },
       { name: "Postal code", ids: ["addressSection_postalCode", "address--postalCode"], label: /postal code|zip/, value: p.address.postalCode },
@@ -236,94 +242,164 @@
       { name: "Phone device type", ids: ["phone-device-type", "phoneNumber--phoneType"], label: /phone device type|phone type/, value: p.personal.phoneType },
       { name: "Phone country code", ids: ["country-phone-code", "phoneNumber--countryPhoneCode"], label: /country phone code/, value: p.personal.phoneCountryCode },
       { name: "Phone number", ids: ["phone-number", "phoneNumber--phoneNumber"], label: /^phone number/, value: p.personal.phone },
-    ], report);
+    ], report, ctx);
   }
 
-  function sectionByHeading(re) {
-    // Workday: <div role="group" aria-labelledby="Work-Experience-section"> or a
-    // section whose first heading matches.
-    const heads = [...document.querySelectorAll("h3, h4, [data-automation-id$='Heading'], legend")].filter(
-      (h) => isVisible(h) && re.test(norm(h.textContent)));
+  // ---------------------------------------------------------------- repeatable sections
+  const HEADING_SEL = "h2, h3, h4, h5, legend, [role='heading'], [data-automation-id$='Heading'], [data-automation-id$='-title']";
+
+  function sectionRoot(re) {
+    const heads = [...document.querySelectorAll(HEADING_SEL)].filter((h) => isVisible(h) && re.test(norm(h.textContent)));
     for (const h of heads) {
-      const sec = h.closest('[role="group"], section, [data-automation-id$="Section"], fieldset');
-      if (sec) return sec;
+      // Prefer the group the heading labels; else climb to the nearest section-like container.
+      const byLabel = h.id && document.querySelector(`[aria-labelledby~="${CSS.escape(h.id)}"]`);
+      const sec = byLabel || h.closest('[role="group"], section, fieldset, [data-automation-id$="Section"]');
+      if (sec && sec !== document.body) return sec;
     }
     return null;
   }
 
-  // Entries inside a repeatable section, e.g. "Work Experience 1", "Work Experience 2".
-  function entriesIn(section, re) {
-    const heads = [...section.querySelectorAll("h4, h5, [data-automation-id$='Heading'], legend")].filter(
-      (h) => isVisible(h) && re.test(norm(h.textContent)));
-    return heads.map((h) => h.closest('[role="group"], fieldset, [data-automation-id$="Panel"]') || h.parentElement.parentElement);
+  // Entry scopes ("Work Experience 1", "Work Experience 2", ...). The scope for
+  // each entry is the largest ancestor of its heading that contains no other
+  // entry heading, so fields can never leak into a neighbouring entry.
+  function entryScopes(section, entryRe) {
+    const heads = [...section.querySelectorAll(HEADING_SEL)].filter((h) => isVisible(h) && entryRe.test(norm(h.textContent)));
+    return heads.map((h) => {
+      const labelled = h.id && section.querySelector(`[aria-labelledby~="${CSS.escape(h.id)}"]`);
+      if (labelled) return labelled;
+      let s = h;
+      while (s.parentElement && s.parentElement !== section &&
+        [...s.parentElement.querySelectorAll(HEADING_SEL)].filter((x) => entryRe.test(norm(x.textContent))).length === 1) s = s.parentElement;
+      return s;
+    });
+  }
+
+  function addButton(section) {
+    const btns = [...section.querySelectorAll("button")].filter(isVisible);
+    // The section-level Add button is the last one that isn't inside an entry's own controls.
+    return btns.reverse().find((b) => /^add( another)?$/.test(norm(b.textContent)) ||
+      ["Add", "add-button", "addAnother"].includes(b.getAttribute("data-automation-id")));
   }
 
   async function ensureEntries(section, entryRe, count) {
-    for (let i = 0; i < 15; i++) {
-      const have = entriesIn(section, entryRe).length;
-      if (have >= count) break;
-      const add = [...section.querySelectorAll('button')].filter(isVisible).find((b) =>
-        /^add( another)?$/.test(norm(b.textContent)) || b.getAttribute("data-automation-id") === "Add" || b.getAttribute("data-automation-id") === "add-button");
-      if (!add) break;
-      click(add);
-      await waitFor(() => entriesIn(section, entryRe).length > have, { timeout: 2000 });
+    let scopes = entryScopes(section, entryRe);
+    while (scopes.length < count) {
+      const btn = addButton(section);
+      if (!btn) break;
+      const have = scopes.length;
+      click(btn);
+      // Wait for the new entry's heading and its inputs to render.
+      const grew = await waitFor(() => {
+        const s = entryScopes(section, entryRe);
+        return s.length > have && s.at(-1).querySelector("input, textarea, button") ? s : null;
+      }, { timeout: 5000 });
+      if (!grew) break;
+      await F.settle(grew.at(-1), { quiet: 200, max: 2000 });
+      scopes = grew;
     }
-    return entriesIn(section, entryRe);
+    return scopes;
   }
 
-  async function fillRepeatable(sectionRe, entryRe, items, specsFor, report, sectionName) {
+  async function fillRepeatable({ name, sectionRe, entryRe, items, specsFor }, report, ctx) {
     if (!items.length) return;
-    const sec = sectionByHeading(sectionRe);
-    if (!sec) return;
-    const entries = await ensureEntries(sec, entryRe, items.length);
-    if (entries.length < items.length) report.miss(sec, sectionName, `Only ${entries.length} of ${items.length} entries could be added`);
-    for (let i = 0; i < Math.min(entries.length, items.length); i++) {
-      await fillSpecs(entries[i], specsFor(items[i]), report);
-      const dates = [["From", /^from|start date/, items[i].startMonth, items[i].startYear]];
-      if (!items[i].current) dates.push(["To", /^to$|^to |end date/, items[i].endMonth, items[i].endYear]);
-      for (const [name, re, m, y] of dates) {
-        const f = findField(entries[i], { label: re });
-        if (f && f.kind === "date" && (m || y)) {
-          (await fillDate(f.container, m, y)) ? report.ok(f.container, name) : report.miss(f.container, name, "Check the date");
-        }
-      }
+    const sec = sectionRoot(sectionRe);
+    if (!sec) { report.manual(null, name, `Couldn't find the ${name} section on this page`); return; }
+    const scopes = await ensureEntries(sec, entryRe, items.length);
+    if (scopes.length < items.length) report.fail(sec, name, `Only ${scopes.length} of ${items.length} entries could be added`);
+    for (let i = 0; i < Math.min(scopes.length, items.length); i++) {
+      await fillSpecs(scopes[i], specsFor(items[i]).map((s) => ({ ...s, name: `${name} ${i + 1}: ${s.name}` })), report, ctx);
+    }
+    for (let i = items.length; i < scopes.length; i++) {
+      report.manual(scopes[i], `${name} ${i + 1}`, "This entry isn't in your profile: check it or delete it");
     }
   }
 
-  async function fillMyExperience(p, report) {
-    await fillRepeatable(/^work experience/, /^work experience \d+/, p.experience, (x) => [
-      { name: "Job title", ids: [], label: /^job title/, value: x.title },
-      { name: "Company", ids: [], label: /^company/, value: x.company },
-      { name: "Location", ids: [], label: /^location/, value: x.location || undefined },
-      { name: "Currently work here", ids: [], label: /currently work here/, value: !!x.current },
-      { name: "Role description", ids: [], label: /^role description|^description/, value: x.description || undefined },
-    ], report, "Work experience");
+  // Workday degree lists use their own wording.
+  function degreeChoices(deg) {
+    const d = norm(deg);
+    const out = [deg];
+    if (/\bmba\b|master of business/.test(d)) out.push("MBA", "Master of Business Administration", "Master's Degree", "Masters Degree", "Master's");
+    else if (/master|^m ?(s|a|sc|eng|ed|fa)\b/.test(d)) out.push("Master's Degree", "Masters Degree", "Master's", "Master");
+    else if (/bachelor|^b ?(s|a|sc|eng|fa|ba)\b/.test(d)) out.push("Bachelor's Degree", "Bachelors Degree", "Bachelor's", "Bachelor", "Undergraduate Degree");
+    else if (/ph ?d|doctor/.test(d)) out.push("Doctorate", "Doctoral Degree", "Ph.D.", "PhD");
+    else if (/associate|^a ?(a|s)\b/.test(d)) out.push("Associate's Degree", "Associate Degree", "Associates Degree");
+    else if (/high school|ged/.test(d)) out.push("High School Diploma", "High School or equivalent", "GED");
+    return out;
+  }
 
-    await fillRepeatable(/^education/, /^education \d+/, p.education, (e) => [
-      { name: "School", ids: [], label: /^school|^university|^institution/, value: e.school },
-      { name: "Degree", ids: [], label: /^degree/, value: e.degree },
-      { name: "Field of study", ids: [], label: /field of study|^major/, value: e.field || undefined },
-      { name: "GPA", ids: [], label: /^(overall result|gpa)/, value: e.gpa || undefined },
-    ], report, "Education");
+  async function fillMyExperience(p, report, ctx) {
+    await attachResume(report, ctx);
 
-    // Skills: a single multi-select prompt; add each skill.
-    const skills = findField(document, { ids: ["skills--skills"], label: /^(type to add )?skills/ });
+    await fillRepeatable({
+      name: "Work Experience", sectionRe: /^work experience$/, entryRe: /^work experience \d+$/, items: p.experience,
+      specsFor: (x) => [
+        { name: "Job title", idSuffix: ["--jobTitle"], label: /^job title/, value: x.title },
+        { name: "Company", idSuffix: ["--companyName"], label: /^company/, value: x.company },
+        { name: "Location", idSuffix: ["--location"], label: /^location/, value: x.location, optional: true },
+        { name: "I currently work here", idSuffix: ["--currentlyWorkHere"], label: /currently work here/, value: !!x.current },
+        { name: "From", idSuffix: ["--startDate"], label: /^from|^start date/, value: { month: x.startMonth, year: x.startYear } },
+        ...(x.current ? [] : [{ name: "To", idSuffix: ["--endDate"], label: /^to$|^to |^end date/, value: { month: x.endMonth, year: x.endYear } }]),
+        { name: "Role description", idSuffix: ["--roleDescription"], label: /^role description|^description/, value: x.description, optional: true },
+      ],
+    }, report, ctx);
+
+    await fillRepeatable({
+      name: "Education", sectionRe: /^education$/, entryRe: /^education \d+$/, items: p.education,
+      specsFor: (e) => [
+        { name: "School", idSuffix: ["--schoolName", "--school"], label: /^(school|university|institution)/, value: e.school },
+        { name: "Degree", idSuffix: ["--degree"], label: /^degree$/, value: e.degree ? degreeChoices(e.degree) : "" },
+        { name: "Field of study", idSuffix: ["--fieldOfStudy"], label: /field of study|^major/, value: e.field, optional: true },
+        { name: "GPA", idSuffix: ["--gradeAverage"], label: /^(overall result|gpa|grade average)/, value: e.gpa, optional: true },
+        { name: "From", idSuffix: ["--firstYearAttended"], label: /^from|first year attended/, value: { month: e.startMonth, year: e.startYear }, optional: !e.startYear },
+        { name: "To (actual or expected)", idSuffix: ["--lastYearAttended"], label: /^to|last year attended/, value: { month: e.endMonth, year: e.endYear } },
+      ],
+    }, report, ctx);
+
+    // Skills: one multi-select prompt; add each skill that isn't there yet.
+    const skills = findField(document, { idSuffix: ["--skills"], ids: ["skills--skills"], label: /^(type to add )?skills/ });
     if (skills && skills.kind === "prompt" && p.skills.length) {
-      let added = 0;
-      for (const s of p.skills) if (await fillPrompt(skills.el, s)) added++;
-      added === p.skills.length ? report.ok(skills.container, "Skills")
-        : report.miss(skills.container, "Skills", `${added}/${p.skills.length} skills matched Workday's list`);
-    }
+      const missed = [];
+      for (const s of p.skills) {
+        const r = await prompt(skills.el, skills.container, s, { multi: true, minScore: 3 });
+        if (r.status !== "ok") missed.push(s);
+      }
+      if (missed.length) report.fail(skills.container, "Skills", `Not in Workday's list: ${missed.join(", ")}`);
+      else report.ok(skills.container, "Skills");
+    } else if (skills && !p.skills.length) report.missing(skills.container, "Skills");
 
-    // Websites + LinkedIn
     await fillSpecs(document, [
-      { name: "LinkedIn", ids: ["linkedinQuestion", "socialNetworkAccounts--linkedInAccount"], label: /linkedin/, value: p.links.linkedin || undefined },
-    ], report);
+      { name: "LinkedIn", ids: ["linkedinQuestion", "socialNetworkAccounts--linkedInAccount"], label: /linkedin/, value: p.links.linkedin, optional: true },
+    ], report, ctx);
     const urls = [p.links.github, p.links.website].filter(Boolean);
-    await fillRepeatable(/^websites?/, /^websites? \d+/, urls.map((u) => ({ u })), (w) => [
-      { name: "Website URL", ids: [], label: /^url/, value: w.u },
-    ], report, "Websites");
+    await fillRepeatable({
+      name: "Website", sectionRe: /^websites?$/, entryRe: /^websites? \d+$/, items: urls,
+      specsFor: (u) => [{ name: "URL", idSuffix: ["--url"], label: /^url/, value: u }],
+    }, report, ctx);
   }
+
+  // ---------------------------------------------------------------- résumé upload
+  async function attachResume(report, ctx) {
+    const inputs = [...document.querySelectorAll('input[type="file"]')];
+    const input = inputs.find((i) => i.getAttribute("data-automation-id") === "file-upload-input-ref") ||
+      inputs.find((i) => /resume|cv/i.test((containerOf(i)?.textContent || "") + (i.closest("section,[role=group]")?.textContent || "")));
+    if (!input) return;
+    const box = input.closest('[data-automation-id^="formField"]') || input.closest('[role="group"], section') || input.parentElement;
+    const uploaded = () => [...box.querySelectorAll('[data-automation-id="file-upload-item"], [data-automation-id="file-upload-successful"]')].filter(isVisible);
+    if (uploaded().length) { report.add(box, "Résumé", "ok", "Already uploaded"); return; }
+    if (!ctx.settings.attachResume) { report.manual(box, "Résumé", "Upload your résumé (automatic attach is off)"); return; }
+    if (!ctx.resume) { report.manual(box, "Résumé", "No résumé saved: upload one on the profile page or here"); return; }
+    await F.attachFile(input, ctx.resume);
+    const ok = await waitFor(() => uploaded().length || box.textContent.includes(ctx.resume.name), { timeout: 20000 });
+    const err = F.fieldError(box);
+    if (ok && !err) {
+      report.add(box, "Résumé", "ok", `Attached ${ctx.resume.name}`);
+      // Workday may parse the résumé and add entries: let that finish first.
+      await F.settle(document.body, { quiet: 800, max: 15000 });
+    } else report.fail(box, "Résumé", err || "Upload wasn't confirmed: attach it manually");
+  }
+
+  // ---------------------------------------------------------------- questions / disclosures
+  const DISCLOSURE = /gender|sex\b|hispanic|latino|race|ethnic|veteran|disabilit|sexual orientation|transgender|pronoun/;
 
   function questionSpecs(p) {
     return [
@@ -331,81 +407,84 @@
       { name: "Sponsorship", re: /sponsor/, value: p.workAuth.requireSponsorship },
       { name: "Age 18+", re: /18 years|age of 18|at least 18/, value: p.workAuth.over18 },
       { name: "Previously employed", re: /previously (worked|been employed)|former employee/, value: p.workAuth.previouslyEmployed },
-      { name: "Gender", re: /^gender|^sex\b/, value: p.eeo.gender },
-      { name: "Hispanic/Latino", re: /hispanic|latino/, value: p.eeo.hispanic },
-      { name: "Race/Ethnicity", re: /race|ethnicit/, value: p.eeo.ethnicity },
-      { name: "Veteran status", re: /veteran/, value: p.eeo.veteran },
-      { name: "Disability", re: /disability/, value: p.eeo.disability },
+      { name: "Gender", re: /^gender|^sex\b/, value: p.eeo.gender, disclosure: true },
+      { name: "Hispanic/Latino", re: /hispanic|latino/, value: p.eeo.hispanic, disclosure: true },
+      { name: "Race/Ethnicity", re: /race|ethnicit/, value: p.eeo.ethnicity, disclosure: true },
+      { name: "Veteran status", re: /veteran/, value: p.eeo.veteran, disclosure: true },
+      { name: "Disability", re: /disabilit/, value: p.eeo.disability, disclosure: true },
     ];
   }
 
-  // Questions/EEO pages: walk every visible field and match its label.
-  async function fillQuestionnaire(p, report) {
+  async function fillQuestionnaire(p, report, ctx) {
     const specs = questionSpecs(p);
     for (const c of fieldContainers(document)) {
       const text = labelText(c);
-      if (/terms|conditions|i (have read|agree|certify|acknowledge)|consent/.test(text)) {
-        report.miss(c, "Agreement", "Please review and accept this yourself");
-        continue;
-      }
-      const spec = specs.find((s) => s.re.test(text));
       const ctl = controlOf(c);
       if (!ctl) continue;
-      if (!spec) {
-        if (isEmpty(c, ctl)) report.miss(c, text.slice(0, 60), "No matching profile answer");
+      if (/terms|conditions|i (have read|agree|certify|acknowledge)|consent|attest/.test(text)) {
+        report.manual(c, "Agreement", "Review and accept this yourself");
         continue;
       }
-      let ok = false;
-      // "Decline" answers are worded differently on every tenant; accept any of them.
+      const spec = specs.find((s) => s.re.test(text)) || (DISCLOSURE.test(text) ? { name: text.slice(0, 50), disclosure: true } : null);
+      if (!spec) {
+        if (isEmpty(ctl)) report.manual(c, text.slice(0, 60), "No matching profile answer");
+        continue;
+      }
+      if (spec.disclosure && !ctx.settings.fillDisclosures) {
+        report.manual(c, spec.name, "Voluntary disclosure: answer it yourself (or allow it in settings)");
+        continue;
+      }
+      if (empty(spec.value)) { report.missing(c, spec.name); continue; }
       const value = /not (wish|want)|decline|prefer not/i.test(spec.value)
         ? [spec.value, "I do not wish to answer", "I don't wish to answer", "Decline to self identify", "I do not want to answer", "Prefer not to say", "I choose not to disclose"]
         : spec.value;
-      try { ok = await fillField({ container: c, ...ctl }, value); } catch (e) { console.warn(e); }
-      ok ? report.ok(c, spec.name) : report.miss(c, spec.name, "Couldn't match an option");
+      let res;
+      try { res = await fillField({ container: c, ...ctl }, value, ctx); } catch (e) { console.warn(e); res = { status: "fail" }; }
+      report.result(c, spec.name, res);
     }
-    // Self-identify page also asks for name + today's date.
-    await fillSpecs(document, [
-      { name: "Name", ids: ["name"], label: /^(your )?name$/, value: [p.personal.firstName, p.personal.lastName].filter(Boolean).join(" ") || undefined },
-    ], report);
-    const today = findField(document, { label: /^(today s )?date$/ });
-    if (today && today.kind === "date") {
-      const d = new Date();
-      const dd = today.container.querySelector('[data-automation-id="dateSectionDay-input"]');
-      await fillDate(today.container, d.getMonth() + 1, d.getFullYear());
-      if (dd) await typeInto(dd, String(d.getDate()).padStart(2, "0"));
-      report.ok(today.container, "Date");
+    if (ctx.settings.fillDisclosures) {
+      await fillSpecs(document, [
+        { name: "Name", ids: ["name"], label: /^(your )?name$/, value: [p.personal.firstName, p.personal.lastName].filter(Boolean).join(" "), optional: true },
+      ], report, ctx);
+      const today = findField(document, { label: /^(today s )?date$/ });
+      if (today && today.kind === "date") {
+        const d = new Date();
+        report.result(today.container, "Date", await date(today.container, { month: d.getMonth() + 1, day: d.getDate(), year: d.getFullYear() }, { overwrite: false }));
+      }
     }
   }
 
-  function isEmpty(container, ctl) {
+  function isEmpty(ctl) {
     switch (ctl.kind) {
       case "text": return !ctl.el.value;
       case "dropdown": return /^select one$|^$/.test(norm(ctl.el.textContent));
       case "radio": return !ctl.radios.some((r) => r.checked);
+      case "prompt": return !pills(containerOf(ctl.el)).length;
       default: return false;
     }
   }
 
-  // Any required field still empty after filling gets flagged too.
+  // Required fields still empty after filling.
   function flagRequiredEmpty(report) {
     for (const c of fieldContainers(document)) {
-      if (report.touched.has(c)) continue;
+      if (report.touched(c)) continue;
       const required = c.querySelector('[aria-required="true"], [required]') || /\*\s*$/.test(c.querySelector("label,legend")?.textContent || "");
       const ctl = controlOf(c);
-      if (required && ctl && isEmpty(c, ctl)) report.miss(c, labelText(c).slice(0, 60), "Required, not filled");
+      if (required && ctl && isEmpty(ctl)) report.manual(c, labelText(c).slice(0, 60), "Required, not filled");
     }
   }
 
-  async function fillStep(step, profile, report) {
+  async function fillStep(step, profile, report, ctx) {
     switch (step) {
-      case "myInformation": await fillMyInformation(profile, report); break;
-      case "myExperience": await fillMyExperience(profile, report); break;
+      case "myInformation": await fillMyInformation(profile, report, ctx); break;
+      case "myExperience": await fillMyExperience(profile, report, ctx); break;
       case "questions":
       case "voluntaryDisclosures":
       case "selfIdentify":
-      case "unknown": await fillQuestionnaire(profile, report); break;
-      case "review": break; // nothing to fill, and we never submit
+      case "unknown": await fillQuestionnaire(profile, report, ctx); break;
+      case "review": return; // nothing to fill, and we never submit
     }
+    await F.recheck(report, fieldContainers(document));
     flagRequiredEmpty(report);
   }
 
@@ -415,7 +494,6 @@
     detectStep,
     fillStep,
     stepRoot: () => document.body,
-    // exposed for tests
-    _internal: { findField, controlOf, fieldContainers, labelText },
+    _internal: { findField, controlOf, fieldContainers, labelText, entryScopes, sectionRoot, degreeChoices },
   });
 })();

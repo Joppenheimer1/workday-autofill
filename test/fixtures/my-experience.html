@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mock Workday: My Experience</title>
+<style>[role=listbox]{border:1px solid #999;list-style:none;padding:4px;margin:2px 0} [data-automation-id=errorMessage]{color:#c00}
+[role=group]{border:1px solid #ddd;margin:8px 0;padding:8px} .pill{background:#def;padding:2px 6px;margin:2px;display:inline-block}</style></head>
+<body>
+<!-- Strict stand-in for Workday's "My Experience" step, modelled on its
+     markup (ids like workExperience-N--jobTitle, dateSection spinbuttons,
+     search prompts, Add / Add Another). Behaviours that broke the old version:
+     - text inputs revert on blur unless an input event committed the value (React)
+     - date spinbuttons ONLY take key presses; year without month => "Invalid Date: /YYYY"
+     - search prompts return results asynchronously after Enter
+     - new entries render asynchronously after clicking Add
+     - entry 1 is pre-filled with "test" values (Workday's remembered data) -->
+<ol><li data-automation-id="progressBarActiveStep">My Experience</li></ol>
+<div data-automation-id="applyFlowMyExpPage">
+
+  <div role="group" aria-labelledby="Work-Experience-section">
+    <h3 id="Work-Experience-section">Work Experience</h3>
+    <div class="entries" data-kind="workExperience"></div>
+    <button data-automation-id="add-button" data-add="workExperience">Add Another</button>
+  </div>
+
+  <div role="group" aria-labelledby="Education-section">
+    <h3 id="Education-section">Education</h3>
+    <div class="entries" data-kind="education"></div>
+    <button data-automation-id="add-button" data-add="education">Add</button>
+  </div>
+
+  <div role="group" aria-labelledby="Skills-section">
+    <h3 id="Skills-section">Skills</h3>
+    <div data-automation-id="formField-skills"><label for="skills--skills">Type to Add Skills</label>
+      <div data-automation-id="multiselectInputContainer" data-source="skills"><input id="skills--skills" placeholder="Search"></div></div>
+  </div>
+
+  <div role="group" aria-labelledby="Resume-section">
+    <h3 id="Resume-section">Resume/CV</h3>
+    <div data-automation-id="formField-resume"><label>Upload a file (5MB max)*</label>
+      <input type="file" data-automation-id="file-upload-input-ref" aria-required="true"><div class="uploads"></div></div>
+  </div>
+
+  <div role="group" aria-labelledby="Websites-section">
+    <h3 id="Websites-section">Websites</h3>
+    <div class="entries" data-kind="websites"></div>
+    <button data-automation-id="add-button" data-add="websites">Add</button>
+  </div>
+
+  <div role="group" aria-labelledby="Social-section">
+    <h3 id="Social-section">Social Network URLs</h3>
+    <div data-automation-id="formField-linkedInAccount"><label for="socialNetworkAccounts--linkedInAccount">LinkedIn</label>
+      <input id="socialNetworkAccounts--linkedInAccount"></div>
+  </div>
+
+  <button data-automation-id="pageFooterNextButton" onclick="window.__nextClicked = true">Save and Continue</button>
+</div>
+
+<script>
+const DATA = {
+  schools: ["University of Michigan - Ann Arbor", "University of Michigan - Dearborn", "Michigan State University", "Western Michigan University", "Western Governors University", "Northwestern University"],
+  fields: ["Finance", "Financial Planning", "Statistics", "Business Administration"],
+  skills: ["Credit Analysis", "Credit Risk", "Equipment Leasing", "Salesforce", "Microsoft Excel", "Excel", "SQL", "Python"],
+  degrees: ["High School or equivalent", "Associate's Degree", "Bachelor's Degree", "Master's Degree", "MBA", "Doctorate"],
+};
+const counts = { workExperience: 0, education: 0, websites: 0 };
+const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+
+// ---- React-like controlled text input: value only sticks if an input event fired
+function controlled(input) {
+  input.dataset.committed = input.value;
+  input.addEventListener("input", () => (input.dataset.committed = input.value));
+  input.addEventListener("focusout", () => { if (input.value !== input.dataset.committed) input.value = input.dataset.committed; });
+}
+
+// ---- Workday-style segmented date: keys only
+function dateWidget(id, label, segs) {
+  const w = el(`<div data-automation-id="formField-${id}"><label>${label}*</label><div data-automation-id="dateInputWrapper"></div><div data-automation-id="errorMessage" hidden></div></div>`);
+  const wrap = w.children[1];
+  for (const s of segs) {
+    const len = s === "Year" ? 4 : 2;
+    const inp = el(`<input role="spinbutton" id="${id}-dateSection${s}-input" data-automation-id="dateSection${s}-input" aria-label="${s}" size="${len}">`);
+    const disp = el(`<div data-automation-id="dateSection${s}-display">${s === "Year" ? "YYYY" : "MM"}</div>`);
+    disp.addEventListener("click", () => inp.focus());
+    let buf = "";
+    inp.addEventListener("focus", () => (buf = ""));
+    inp.addEventListener("keydown", (e) => {
+      if (/^\d$/.test(e.key)) {
+        e.preventDefault();
+        buf = (buf + e.key).slice(-len);
+        inp.value = buf; inp.setAttribute("aria-valuenow", String(+buf));
+        disp.textContent = buf;
+      } else if (e.key === "Backspace") { e.preventDefault(); buf = ""; inp.value = ""; inp.removeAttribute("aria-valuenow"); }
+    });
+    // Anything that didn't come from a key press is thrown away, like the real widget.
+    inp.addEventListener("focusout", () => { const v = inp.getAttribute("aria-valuenow"); inp.value = v ? String(v).padStart(len, "0") : ""; });
+    wrap.append(disp, inp);
+  }
+  w.addEventListener("focusout", () => setTimeout(() => {
+    const v = (s) => w.querySelector(`[data-automation-id="dateSection${s}-input"]`)?.getAttribute("aria-valuenow") || "";
+    const err = w.querySelector('[data-automation-id="errorMessage"]');
+    const m = segs.includes("Month") ? v("Month") : "x", y = v("Year");
+    const bad = (y && !m) || (m && m !== "x" && (+m < 1 || +m > 12));
+    err.hidden = !bad; err.textContent = bad ? `Invalid Date: ${m === "x" ? "" : m}/${y}` : "";
+    w.querySelector("input").setAttribute("aria-invalid", bad ? "true" : "false");
+  }, 0));
+  return w;
+}
+
+// ---- listbox dropdown button
+function dropdown(id, label, options) {
+  const w = el(`<div data-automation-id="formField-${id}"><label>${label}*</label><button aria-haspopup="listbox" id="${id}">Select One</button></div>`);
+  const b = w.querySelector("button");
+  b.addEventListener("click", () => openList(b, options, (t) => (b.textContent = t), 150));
+  return w;
+}
+
+// ---- search prompt
+function promptField(id, label, source, required = true) {
+  const w = el(`<div data-automation-id="formField-${id}"><label for="${id}">${label}${required ? "*" : ""}</label>
+    <div data-automation-id="multiselectInputContainer" data-source="${source}"><input id="${id}" placeholder="Search"></div></div>`);
+  return w;
+}
+
+function openList(anchor, options, onPick, delay) {
+  closeLists();
+  setTimeout(() => {
+    const lb = el('<ul role="listbox" data-automation-id="activeListContainer"></ul>');
+    const items = options.length ? options : ["No Items."];
+    for (const t of items) {
+      const li = el(`<li role="option" data-automation-id="promptOption"></li>`);
+      li.textContent = t;
+      if (options.length) li.addEventListener("click", () => { onPick(t); lb.remove(); });
+      lb.appendChild(li);
+    }
+    anchor.after(lb);
+  }, delay);
+}
+const closeLists = () => document.querySelectorAll('[role="listbox"]').forEach((l) => l.remove());
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLists();
+  const c = e.target.closest?.("[data-automation-id=multiselectInputContainer]");
+  if (c && e.key === "Enter") {
+    const q = e.target.value.toLowerCase();
+    const hits = DATA[c.dataset.source].filter((x) => x.toLowerCase().includes(q));
+    openList(e.target, hits, (t) => {
+      if (c.dataset.source !== "skills") c.querySelectorAll(".pill").forEach((p) => p.remove());
+      const pill = el(`<span class="pill" data-automation-id="selectedItem"></span>`); pill.textContent = t;
+      c.appendChild(pill); e.target.value = ""; e.target.dataset.committed = "";
+    }, 400); // async search
+  }
+});
+
+// ---- repeatable entries
+const BUILDERS = {
+  workExperience(n) {
+    const g = el(`<div role="group" aria-labelledby="Work-Experience-${n}-panel"><h4 id="Work-Experience-${n}-panel">Work Experience ${n}</h4></div>`);
+    const p = `workExperience-${n}--`;
+    g.append(
+      el(`<div data-automation-id="formField-jobTitle"><label for="${p}jobTitle">Job Title*</label><input id="${p}jobTitle" aria-required="true"></div>`),
+      el(`<div data-automation-id="formField-companyName"><label for="${p}companyName">Company*</label><input id="${p}companyName" aria-required="true"></div>`),
+      el(`<div data-automation-id="formField-location"><label for="${p}location">Location</label><input id="${p}location"></div>`),
+      el(`<div data-automation-id="formField-currentlyWorkHere"><input type="checkbox" id="${p}currentlyWorkHere"><label for="${p}currentlyWorkHere">I currently work here</label></div>`),
+      dateWidget(`${p}startDate`, "From", ["Month", "Year"]),
+      dateWidget(`${p}endDate`, "To", ["Month", "Year"]),
+      el(`<div data-automation-id="formField-roleDescription"><label for="${p}roleDescription">Role Description</label><textarea id="${p}roleDescription"></textarea></div>`),
+      el(`<button data-automation-id="panel-set-delete-button">Delete</button>`));
+    const cur = g.querySelector('[type=checkbox]');
+    cur.addEventListener("change", () => (g.querySelector(`[data-automation-id="formField-${p}endDate"]`).style.display = cur.checked ? "none" : ""));
+    return g;
+  },
+  education(n) {
+    const g = el(`<div role="group" aria-labelledby="Education-${n}-panel"><h4 id="Education-${n}-panel">Education ${n}</h4></div>`);
+    const p = `education-${n}--`;
+    g.append(promptField(`${p}schoolName`, "School or University", "schools"),
+      dropdown(`${p}degree`, "Degree", DATA.degrees),
+      promptField(`${p}fieldOfStudy`, "Field of Study", "fields", false),
+      el(`<div data-automation-id="formField-gradeAverage"><label for="${p}gradeAverage">Overall Result (GPA)</label><input id="${p}gradeAverage"></div>`),
+      dateWidget(`${p}firstYearAttended`, "From", ["Year"]),
+      dateWidget(`${p}lastYearAttended`, "To (Actual or Expected)", ["Year"]));
+    return g;
+  },
+  websites(n) {
+    const g = el(`<div role="group" aria-labelledby="Websites-${n}-panel"><h4 id="Websites-${n}-panel">Websites ${n}</h4></div>`);
+    g.append(el(`<div data-automation-id="formField-url"><label for="webAddress-${n}--url">URL*</label><input id="webAddress-${n}--url"></div>`));
+    return g;
+  },
+};
+function addEntry(kind, sync) {
+  const make = () => {
+    const g = BUILDERS[kind](++counts[kind]);
+    document.querySelector(`.entries[data-kind=${kind}]`).appendChild(g);
+    g.querySelectorAll("input:not([type=checkbox]):not([role=spinbutton]):not([type=file]), textarea").forEach(controlled);
+    document.querySelector(`[data-add=${kind}]`).textContent = "Add Another";
+  };
+  sync ? make() : setTimeout(make, 300);
+}
+document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => addEntry(b.dataset.add)));
+document.querySelectorAll("#socialNetworkAccounts--linkedInAccount, #skills--skills").forEach(controlled);
+
+// Entry 1 restored from an earlier session with junk test values.
+addEntry("workExperience", true);
+for (const [id, v] of [["workExperience-1--jobTitle", "test"], ["workExperience-1--companyName", "test"]]) {
+  const i = document.getElementById(id); i.value = v; i.dataset.committed = v;
+}
+
+// Résumé upload: shows an uploaded item shortly after a file is chosen.
+const fileInput = document.querySelector("[data-automation-id=file-upload-input-ref]");
+fileInput.addEventListener("change", () => setTimeout(() => {
+  const f = fileInput.files[0];
+  const item = el(`<div data-automation-id="file-upload-item"><span data-automation-id="file-upload-successful">Successfully Uploaded!</span> <span class="name"></span></div>`);
+  item.querySelector(".name").textContent = `${f.name} (${f.size} bytes)`;
+  window.__uploaded = { name: f.name, size: f.size, type: f.type };
+  document.querySelector(".uploads").appendChild(item);
+}, 500));
+</script>
+</body></html>
