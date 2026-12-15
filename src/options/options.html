@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workday Autofill: Profile</title>
+<link rel="stylesheet" href="options.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Workday Autofill</h1>
+    <p>Your profile is stored only in this browser (<code>chrome.storage.local</code>). Nothing is sent anywhere. The extension never submits an application for you.</p>
+  </header>
+
+  <form id="form" autocomplete="off">
+    <section>
+      <h2>Personal</h2>
+      <div class="grid">
+        <label>First name <input data-k="personal.firstName" required></label>
+        <label>Middle name <input data-k="personal.middleName"></label>
+        <label>Last name <input data-k="personal.lastName" required></label>
+        <label>Preferred name <input data-k="personal.preferredName"></label>
+        <label>Email <input type="email" data-k="personal.email" required></label>
+        <label>Phone <input type="tel" data-k="personal.phone" placeholder="5551234567"></label>
+        <label>Phone type <select data-k="personal.phoneType"><option>Mobile</option><option>Home</option><option>Work</option></select></label>
+        <label>Phone country code <input data-k="personal.phoneCountryCode" placeholder="United States of America (+1)"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Address</h2>
+      <div class="grid">
+        <label class="wide">Address line 1 <input data-k="address.line1"></label>
+        <label class="wide">Address line 2 <input data-k="address.line2"></label>
+        <label>City <input data-k="address.city"></label>
+        <label>State / province <input data-k="address.state" placeholder="California"></label>
+        <label>Postal code <input data-k="address.postalCode"></label>
+        <label>Country <input data-k="address.country" placeholder="United States of America"></label>
+      </div>
+      <p class="hint">Write country and state the way Workday lists them (full names, e.g. "United States of America", "California").</p>
+    </section>
+
+    <section>
+      <h2>Links</h2>
+      <div class="grid">
+        <label>LinkedIn <input type="url" data-k="links.linkedin"></label>
+        <label>GitHub <input type="url" data-k="links.github"></label>
+        <label>Website <input type="url" data-k="links.website"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Work experience <button type="button" class="add" data-list="experience">+ Add</button></h2>
+      <div id="experience"></div>
+    </section>
+
+    <section>
+      <h2>Education <button type="button" class="add" data-list="education">+ Add</button></h2>
+      <div id="education"></div>
+    </section>
+
+    <section>
+      <h2>Skills</h2>
+      <label class="wide">One per line or comma-separated <textarea id="skills" rows="3"></textarea></label>
+    </section>
+
+    <section>
+      <h2>Work authorization &amp; common questions</h2>
+      <div class="grid">
+        <label>Legally authorized to work in the US? <select data-k="workAuth.authorizedUS"><option>Yes</option><option>No</option></select></label>
+        <label>Will you require visa sponsorship? <select data-k="workAuth.requireSponsorship"><option>No</option><option>Yes</option></select></label>
+        <label>At least 18 years old? <select data-k="workAuth.over18"><option>Yes</option><option>No</option></select></label>
+        <label>Previously worked for this company? <select data-k="workAuth.previouslyEmployed"><option>No</option><option>Yes</option></select></label>
+        <label>How did you hear about us? <input data-k="workAuth.howHeard" placeholder="LinkedIn"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Voluntary self-identification (EEO)</h2>
+      <p class="hint">Optional. The defaults decline to answer. Wording varies by employer, so the extension also accepts the employer's own "decline" option.</p>
+      <div class="grid">
+        <label>Gender <select data-k="eeo.gender"><option>I do not wish to answer</option><option>Male</option><option>Female</option><option>Non-binary</option></select></label>
+        <label>Hispanic or Latino? <select data-k="eeo.hispanic"><option>I do not wish to answer</option><option>Yes</option><option>No</option></select></label>
+        <label>Race / ethnicity <select data-k="eeo.ethnicity">
+          <option>I do not wish to answer</option><option>American Indian or Alaska Native</option><option>Asian</option>
+          <option>Black or African American</option><option>Native Hawaiian or Other Pacific Islander</option>
+          <option>White</option><option>Two or More Races</option></select></label>
+        <label>Veteran status <select data-k="eeo.veteran"><option>I do not wish to answer</option><option>I am not a protected veteran</option><option>I identify as one or more of the classifications of protected veteran</option></select></label>
+        <label>Disability <select data-k="eeo.disability"><option>I do not want to answer</option><option>No, I do not have a disability</option><option>Yes, I have a disability</option></select></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Behaviour</h2>
+      <label class="check"><input type="checkbox" id="autoFillOnNewStep"> Fill each new step automatically when it appears (you still click Save and Continue / Submit)</label>
+    </section>
+
+    <footer>
+      <button type="submit" class="primary">Save profile</button>
+      <span id="status" role="status"></span>
+      <span class="spacer"></span>
+      <button type="button" id="export">Export JSON</button>
+      <label class="button">Import JSON <input type="file" id="import" accept="application/json" hidden></label>
+      <button type="button" id="clear" class="danger">Delete profile</button>
+    </footer>
+  </form>
+</main>
+
+<template id="tpl-experience">
+  <div class="entry">
+    <div class="grid">
+      <label>Job title <input data-f="title"></label>
+      <label>Company <input data-f="company"></label>
+      <label>Location <input data-f="location"></label>
+      <label class="check"><input type="checkbox" data-f="current"> I currently work here</label>
+      <label>Start month <input type="number" min="1" max="12" data-f="startMonth"></label>
+      <label>Start year <input type="number" min="1950" max="2100" data-f="startYear"></label>
+      <label>End month <input type="number" min="1" max="12" data-f="endMonth"></label>
+      <label>End year <input type="number" min="1950" max="2100" data-f="endYear"></label>
+      <label class="wide">Description <textarea rows="3" data-f="description"></textarea></label>
+    </div>
+    <button type="button" class="remove">Remove</button>
+  </div>
+</template>
+
+<template id="tpl-education">
+  <div class="entry">
+    <div class="grid">
+      <label>School <input data-f="school"></label>
+      <label>Degree <input data-f="degree" placeholder="Bachelor's Degree"></label>
+      <label>Field of study <input data-f="field"></label>
+      <label>GPA <input data-f="gpa"></label>
+      <label>Start year <input type="number" data-f="startYear"></label>
+      <label>End year <input type="number" data-f="endYear"></label>
+    </div>
+    <button type="button" class="remove">Remove</button>
+  </div>
+</template>
+
+<script src="../content/profile.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
