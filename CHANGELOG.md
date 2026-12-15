@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0: Fourth Raymond James test
+
+| Report | Cause | Fix |
+|---|---|---|
+| School searched again after the first search already picked it | The selected school wasn't recognised: the extension only knew one kind of "selected item" markup, so it thought the pick failed and tried the next name. | A selection counts when a known selected-item element appears **or** the field visibly shows the chosen text. A correct first pick ends the search. |
+| Résumé: "…pdf loading" under Couldn't complete | Workday's upload status message was read as an error, and checked before the upload finished. | Waits (up to 60 s) for "Successfully Uploaded" or for the status to clear. Only real field errors count. |
+| Degree: "No option matching 'Bachelor of Science, 3.98/4 Jan 2025 / Coursework…'" | The parser took the whole line as the degree (a later "Minor in …" was read as "Degree in Field"). Also, "Bachelor's" ≠ "Bachelors" in matching. | Degree stops at the first comma or "/". The fill also trims saved degrees the same way. Apostrophes are ignored in matching. "3.98/4" GPAs are read. |
+| Same link in Websites three times | Workday's own résumé parsing had already added it, and the extension added more. | Links already on the page (ignoring https, www., /in/, trailing slash) aren't added again. Empty entries are used first. Existing duplicates are listed for you to delete. |
+| Education "From: Date wasn't accepted" | Not determined yet. | The message now shows what the page holds next to what was typed, to pin it down. |
+
 ## 0.4.0: Third Raymond James test
 
 | Report | Cause | Fix |

@@ -249,11 +249,11 @@
         if (fm && !SCHOOL_WORDS.test(fm[1]) && !/^(expected|gpa)/i.test(fm[1])) ed.field = clean(fm[1]);
         // "Bachelor of Science in Finance" keeps "of Science" in degree.
         if (/ of /i.test(ed.degree) && / in /i.test(after.slice(0, 4)) === false) {
-          const om = (dm[0] + after).match(/^(.+?)\s+in\s+([A-Z][A-Za-z &/]+?)(?=\s*(?:\||,|;|\(|GPA|\d|$|\s{2}))/);
+          const om = (dm[0] + after).split(/[,|;]/)[0].match(/^(.+?)\s+in\s+([A-Z][A-Za-z &/]+?)(?=\s*(?:\||,|;|\(|GPA|\d|$|\s{2}))/);
           if (om) { ed.degree = clean(om[1]); ed.field = clean(om[2]); }
         }
       }
-      const gm = text.match(/\bGPA\b[:\s]*([0-4]\.\d{1,2})|([0-4]\.\d{1,2})\s*\/\s*4\.0+/i);
+      const gm = text.match(/\bGPA\b[:\s]*([0-4]\.\d{1,2})|([0-4]\.\d{1,2})\s*\/\s*4(?:\.0+)?\b/i);
       if (gm) ed.gpa = gm[1] || gm[2];
       const rm = text.match(RANGE_RE);
       let expected = /expected|anticipated|candidate/i.test(text);

@@ -16,7 +16,7 @@ const BASE = "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Engineer_R1/a
 const PROFILE = {
   personal: { firstName: "Jordan", middleName: "A", lastName: "Rivera", email: "jordan.rivera@example.com", phone: "6165550142", phoneType: "Mobile" },
   address: { line1: "100 Example St", city: "Grand Rapids", state: "Michigan", postalCode: "49503", country: "United States of America" },
-  links: { linkedin: "https://linkedin.com/in/jordan-rivera-demo", github: "https://github.com/jrivera-demo" },
+  links: { linkedin: "https://linkedin.com/in/jordan-rivera-demo", github: "https://github.com/jrivera-demo", website: "linkedin.com/in/jordan-rivera-demo" },
   experience: [
     { title: "Senior Relationship Manager", company: "Lakeshore Equipment Finance Inc.", location: "Detroit, MI", current: true, startMonth: "3", startYear: "2021", endMonth: "", endYear: "", description: "Managed a $120M portfolio." },
     { title: "Credit Analyst", company: "Great Lakes Bank", location: "Lansing, MI", current: false, startMonth: "6", startYear: "2017", endMonth: "2", endYear: "2021", description: "\uf0b7 Underwrote \"middle-market\" loans [up to $5M] {C&I}\n• Cut review time <30 days> using a C:\\ macro" },
@@ -130,6 +130,12 @@ async function check(name, fn) {
     assert.deepStrictEqual([await now("education-1--firstYearAttended-dateSectionYear-input"), await now("education-1--lastYearAttended-dateSectionYear-input"),
       await now("education-2--lastYearAttended-dateSectionYear-input")], ["2013", "2017", "2027"]);
   });
+  await check("a correct first search is not repeated (selection shown as plain text)", async () => {
+    const n = await page.evaluate(() => window.__searches);
+    assert.strictEqual(n.schools, 2, JSON.stringify(n)); // 1 for Western Michigan + 1 for the ambiguous Michigan search
+  });
+  await check("résumé 'loading' status not mistaken for an error", async () =>
+    assert.ok(!l1.some((l) => /Résumé/.test(l)), l1.join(" | ")));
   await check("major not in the list: first listed alternative used", async () =>
     assert.deepStrictEqual(await pill("education-2--fieldOfStudy"), ["Applied Mathematics"]));
   await check("close school matches offered as buttons; picking one selects it and saves it on the profile", async () => {
@@ -148,7 +154,9 @@ async function check(name, fn) {
     assert.deepStrictEqual(up, { name: "resume-a.pdf", size: RESUME.size, type: "application/pdf" });
   });
   await check("website + LinkedIn", async () => {
-    assert.strictEqual(await v("webAddress-1--url"), "https://github.com/jrivera-demo");
+    assert.strictEqual(await v("webAddress-3--url"), "https://github.com/jrivera-demo");
+    assert.strictEqual(await page.locator('[id^="webAddress-"][id$="--url"]').count(), 3, "LinkedIn not added a third time");
+    assert.ok(l1.some((l) => /Website 2.*Same link as (LinkedIn|Website 1)/.test(l)), "existing duplicate pointed out");
     assert.strictEqual(await v("socialNetworkAccounts--linkedInAccount"), "https://linkedin.com/in/jordan-rivera-demo");
   });
   await check("values stick after blur (React-style revert didn't undo them)", async () => {

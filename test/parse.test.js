@@ -91,6 +91,10 @@ check("PDF-wrapped description lines are rejoined into whole bullets", () => {
   // Short bullets without periods stay separate.
   assert.strictEqual(reflow(["• Led team of 5", "• Built ETL pipeline", "• Python, SQL"]), "Led team of 5\nBuilt ETL pipeline\nPython, SQL");
 });
+check("degree line with GPA/coursework: degree and GPA split out", () => {
+  const e = parseResume("Jo Doe\njo@x.com\nEducation\nBaruch College, CUNY\tNew York, NY\nBachelor of Science, 3.98/4 Jan 2025 | Coursework: Python, C++ | Minor in Economics").profile.education[0];
+  assert.deepStrictEqual([e.school, e.degree, e.gpa, e.endYear], ["Baruch College, CUNY", "Bachelor of Science", "3.98", "2025"]);
+});
 check("empty input", () => {
   const r = parseResume("");
   assert.strictEqual(r.profile.experience.length, 0);

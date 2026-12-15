@@ -103,9 +103,21 @@
   }
 
   // ---------------------------------------------------------------- Workday widgets
+  const PILL_SEL = '[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li, [data-automation-id="DELETE_charm"], [data-automation-id="promptSelectionLabel"], [data-automation-id="promptAriaInstruction"] ~ * [data-automation-id="menuItem"]';
   const pills = (container) =>
-    [...container.querySelectorAll('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] li, [data-automation-id="DELETE_charm"]')]
-      .filter(isVisible).map((p) => p.textContent.trim()).filter(Boolean);
+    [...container.querySelectorAll(PILL_SEL)].filter((p) => isVisible(p) && !p.closest('[role="listbox"], [data-automation-id="activeListContainer"]'))
+      .map((p) => p.textContent.trim()).filter(Boolean);
+
+  // What the field visibly shows, minus its label, the search box and any open list.
+  function shownText(container) {
+    const c = container.cloneNode(true);
+    c.querySelectorAll('label, legend, input, textarea, [role="listbox"], [data-automation-id="activeListContainer"], [data-automation-id="errorMessage"]').forEach((x) => x.remove());
+    return norm(c.textContent);
+  }
+  // Is `text` selected in this prompt field? Pills when we recognise them,
+  // otherwise the field's visible text (Workday's selection markup varies).
+  const isSelected = (container, text) =>
+    pills(container).some((p) => matchScore(p, text) >= 2) || (norm(text).length > 2 && shownText(container).includes(norm(text)));
 
   // Search prompt (school, field of study, skills, "how did you hear"):
   // type → Enter → wait for fresh results → pick the best → verify a pill appears.
@@ -113,7 +125,8 @@
     const terms = [].concat(wanted).filter(Boolean);
     if (!terms.length) return { status: "fail", detail: "Nothing to search for" };
     const have = pills(container);
-    if (have.some((p) => matchScore(p, terms) >= 2)) return { status: "ok", detail: "already set" };
+    const already = terms.find((t) => isSelected(container, t));
+    if (already) return { status: "ok", detail: "already set" };
     if (have.length && !multi && !overwrite) return { status: "kept", existing: have.join(", ") };
     if (have.length && !multi && overwrite) {
       for (const x of container.querySelectorAll('[data-automation-id="DELETE_charm"], [aria-label^="Delete" i], [aria-label^="Remove" i]')) click(x);
@@ -163,7 +176,7 @@
       opts.forEach((o) => stale.add(o));
       const chosen = best.textContent.trim();
       click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
-      const done = await waitFor(() => pills(container).length > before, { timeout: 1500 });
+      const done = await waitFor(() => pills(container).length > before || isSelected(container, chosen), { timeout: 2500 });
       if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
       // A category was opened instead of a leaf: loop and pick inside it.
     }
@@ -203,7 +216,8 @@
     const ok = parts.every((p, i) => +valueOf(p[1]) === +wanted[i]);
     const err = F.fieldError(container);
     if (err) return { status: "fail", detail: err };
-    return ok ? { status: "ok" } : { status: "fail", detail: "Date wasn't accepted" };
+    const shows = parts.map((p) => valueOf(p[1]) || "empty").join("/");
+    return ok ? { status: "ok" } : { status: "fail", detail: `Date wasn't accepted: page shows ${shows}, wanted ${wanted.join("/")}` };
   }
 
   // Workday rejects < > [ ] " { } \ in text fields ("Contains illegal characters").
@@ -357,12 +371,13 @@
   const alternatives = (v) => String(v || "").split(/[;,\n]/).map((x) => x.trim()).filter(Boolean);
 
   // Workday degree lists use their own wording.
-  function degreeChoices(deg) {
+  function degreeChoices(raw) {
+    const deg = String(raw).split(/[,|;(]|\s\d/)[0].trim(); // "Bachelor of Science, 3.98/4 ..." → "Bachelor of Science"
     const d = norm(deg);
     const out = [deg];
     if (/\bmba\b|master of business/.test(d)) out.push("MBA", "Master of Business Administration", "Master's Degree", "Masters Degree", "Master's");
     else if (/master|^m ?(s|a|sc|eng|ed|fa)\b/.test(d)) out.push("Master's Degree", "Masters Degree", "Master's", "Master");
-    else if (/bachelor|^b ?(s|a|sc|eng|fa|ba)\b/.test(d)) out.push("Bachelor's Degree", "Bachelors Degree", "Bachelor's", "Bachelor", "Undergraduate Degree");
+    else if (/bachelor|^b ?(s|a|sc|eng|fa|ba)\b/.test(d)) out.push("Bachelor's Degree", "Bachelor's", "Bachelor", /science/.test(d) || /^b ?s/.test(d) ? "BS" : "BA", "Undergraduate Degree");
     else if (/ph ?d|doctor/.test(d)) out.push("Doctorate", "Doctoral Degree", "Ph.D.", "PhD");
     else if (/associate|^a ?(a|s)\b/.test(d)) out.push("Associate's Degree", "Associate Degree", "Associates Degree");
     else if (/high school|ged/.test(d)) out.push("High School Diploma", "High School or equivalent", "GED");
@@ -414,11 +429,46 @@
     await fillSpecs(document, [
       { name: "LinkedIn", ids: ["linkedinQuestion", "socialNetworkAccounts--linkedInAccount"], label: /linkedin/, value: p.links.linkedin, optional: true },
     ], report, ctx);
-    const urls = [p.links.github, p.links.website].filter(Boolean);
-    await fillRepeatable({
-      name: "Website", sectionRe: /^websites?$/, entryRe: /^websites? \d+$/, items: urls,
-      specsFor: (u) => [{ name: "URL", idSuffix: ["--url"], label: /^url/, value: u }],
-    }, report, ctx);
+    await fillWebsites(p, report, ctx);
+  }
+
+  // Same link? Ignore protocol, www., "/in/", trailing slash and case.
+  const urlKey = (u) => String(u || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/in\//, "/").replace(/\/+$/, "");
+
+  // Websites: Workday's own résumé parsing often adds entries already, so only
+  // add links that aren't on the page yet, and point out duplicates.
+  async function fillWebsites(p, report, ctx) {
+    const sec = sectionRoot(/^websites?$/);
+    if (!sec) return;
+    const entryRe = /^websites? \d+$/;
+    const linkedInField = findField(document, { ids: ["linkedinQuestion", "socialNetworkAccounts--linkedInAccount"], label: /linkedin/ });
+    const urlOf = (scope) => findField(scope, { idSuffix: ["--url"], label: /^url/ });
+    const seen = new Map();
+    if (linkedInField?.el?.value) seen.set(urlKey(linkedInField.el.value), "LinkedIn");
+    let scopes = entryScopes(sec, entryRe);
+    scopes.forEach((sc, i) => {
+      const f = urlOf(sc);
+      const v = f?.el?.value;
+      if (!v) return;
+      const k = urlKey(v);
+      if (seen.has(k)) report.manual(f.container, `Website ${i + 1}`, `Same link as ${seen.get(k)}: delete this entry`);
+      else seen.set(k, `Website ${i + 1}`);
+    });
+    const wanted = [p.links.github, p.links.website, ...(linkedInField ? [] : [p.links.linkedin])]
+      .filter(Boolean).filter((u, i, a) => a.findIndex((x) => urlKey(x) === urlKey(u)) === i);
+    const toAdd = wanted.filter((u) => !seen.has(urlKey(u)) && !(linkedInField && /linkedin\.com/i.test(u) && urlKey(u) === urlKey(p.links.linkedin)));
+    for (const u of wanted) if (seen.has(urlKey(u))) report.add(null, `Website ${u}`, "ok", "Already on the page");
+    if (!toAdd.length) return;
+    // Fill empty existing entries first, then add new ones.
+    const empties = scopes.filter((sc) => { const f = urlOf(sc); return f && !f.el.value; });
+    const needed = toAdd.length - empties.length;
+    if (needed > 0) scopes = await ensureEntries(sec, entryRe, scopes.length + needed);
+    const targets = scopes.filter((sc) => { const f = urlOf(sc); return f && !f.el.value; });
+    for (let i = 0; i < toAdd.length; i++) {
+      const f = targets[i] && urlOf(targets[i]);
+      if (!f) { report.fail(sec, "Websites", `Couldn't add ${toAdd[i]}`); continue; }
+      report.result(f.container, `Website: ${toAdd[i]}`, await F.text(f.el, toAdd[i], { overwrite: false }));
+    }
   }
 
   // ---------------------------------------------------------------- résumé upload
@@ -433,8 +483,13 @@
     if (!ctx.settings.attachResume) { report.manual(box, "Résumé", "Upload your résumé (automatic attach is off)"); return; }
     if (!ctx.resume) { report.manual(box, "Résumé", "No résumé saved: upload one on the profile page or here"); return; }
     await F.attachFile(input, ctx.resume);
-    const ok = await waitFor(() => uploaded().length || box.textContent.includes(ctx.resume.name), { timeout: 20000 });
-    const err = F.fieldError(box);
+    // Workday shows "<name> loading" in a status/alert region while uploading:
+    // wait for that to finish rather than reading it as an error.
+    const done = () => /successfully uploaded/i.test(box.textContent) ||
+      (uploaded().length && !/\b(loading|uploading)\b/i.test(box.textContent));
+    const ok = await waitFor(done, { timeout: 60000, interval: 250 });
+    const errEl = [...box.querySelectorAll('[data-automation-id="errorMessage"]')].find((e) => isVisible(e) && e.textContent.trim());
+    const err = errEl?.textContent.trim();
     if (ok && !err) {
       report.add(box, "Résumé", "ok", `Attached ${ctx.resume.name}`);
       // Workday may parse the résumé and add entries: let that finish first.

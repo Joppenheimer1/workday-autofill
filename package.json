@@ -1,6 +1,6 @@
 {
   "name": "workday-autofill",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Chrome extension (MV3) that fills Workday job applications from a local profile.",
   "scripts": {

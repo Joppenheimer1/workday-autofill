@@ -140,9 +140,13 @@ document.addEventListener("keydown", (e) => {
   if (c && e.keyCode === 13) {
     const q = e.target.value.toLowerCase();
     const hits = DATA[c.dataset.source].filter((x) => x.toLowerCase().includes(q));
+    window.__searches = window.__searches || {};
+    window.__searches[c.dataset.source] = (window.__searches[c.dataset.source] || 0) + 1;
     openList(e.target, hits, (t) => {
       if (c.dataset.source !== "skills") c.querySelectorAll(".pill").forEach((p) => p.remove());
-      const pill = el(`<span class="pill" data-automation-id="selectedItem"></span>`); pill.textContent = t;
+      // Single-select prompts render the choice as plain text, like some tenants do.
+      const pill = c.dataset.source === "skills" ? el(`<span class="pill" data-automation-id="selectedItem"></span>`) : el(`<div class="pill"></div>`);
+      pill.textContent = t;
       c.appendChild(pill); e.target.value = ""; e.target.dataset.committed = "";
     }, 400); // async search
   }
@@ -208,6 +212,12 @@ document.addEventListener("focusout", (e) => {
 document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => addEntry(b.dataset.add)));
 document.querySelectorAll("#socialNetworkAccounts--linkedInAccount, #skills--skills").forEach(controlled);
 
+// Workday's résumé parsing already added the same LinkedIn link twice.
+addEntry("websites", true); addEntry("websites", true);
+for (const [id, v] of [["webAddress-1--url", "https://www.linkedin.com/in/jordan-rivera-demo/"], ["webAddress-2--url", "https://www.linkedin.com/in/jordan-rivera-demo/"]]) {
+  const i = document.getElementById(id); i.value = v; i.dataset.committed = v;
+}
+
 // Entry 1 restored from an earlier session with junk test values.
 addEntry("workExperience", true);
 for (const [id, v] of [["workExperience-1--jobTitle", "test"], ["workExperience-1--companyName", "test"]]) {
@@ -216,12 +226,18 @@ for (const [id, v] of [["workExperience-1--jobTitle", "test"], ["workExperience-
 
 // Résumé upload: shows an uploaded item shortly after a file is chosen.
 const fileInput = document.querySelector("[data-automation-id=file-upload-input-ref]");
+fileInput.addEventListener("change", () => {
+  const status = el('<div role="alert"></div>');
+  status.textContent = `${fileInput.files[0].name} loading`;
+  document.querySelector(".uploads").appendChild(status);
+  setTimeout(() => status.remove(), 1500);
+});
 fileInput.addEventListener("change", () => setTimeout(() => {
   const f = fileInput.files[0];
   const item = el(`<div data-automation-id="file-upload-item"><span data-automation-id="file-upload-successful">Successfully Uploaded!</span> <span class="name"></span></div>`);
   item.querySelector(".name").textContent = `${f.name} (${f.size} bytes)`;
   window.__uploaded = { name: f.name, size: f.size, type: f.type };
   document.querySelector(".uploads").appendChild(item);
-}, 500));
+}, 1500));
 </script>
 </body></html>

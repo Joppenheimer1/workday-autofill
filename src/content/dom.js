@@ -4,7 +4,7 @@
   const WA = (window.WA = window.WA || {});
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const norm = (s) => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
   function isVisible(el) {
     if (!el || !el.isConnected) return false;
