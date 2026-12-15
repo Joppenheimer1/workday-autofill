@@ -19,7 +19,7 @@ const PROFILE = {
   links: { linkedin: "https://linkedin.com/in/jordan-rivera-demo", github: "https://github.com/jrivera-demo" },
   experience: [
     { title: "Senior Relationship Manager", company: "Lakeshore Equipment Finance Inc.", location: "Detroit, MI", current: true, startMonth: "3", startYear: "2021", endMonth: "", endYear: "", description: "Managed a $120M portfolio." },
-    { title: "Credit Analyst", company: "Great Lakes Bank", location: "Lansing, MI", current: false, startMonth: "6", startYear: "2017", endMonth: "2", endYear: "2021", description: "Underwrote commercial loans." },
+    { title: "Credit Analyst", company: "Great Lakes Bank", location: "Lansing, MI", current: false, startMonth: "6", startYear: "2017", endMonth: "2", endYear: "2021", description: "\uf0b7 Underwrote \"middle-market\" loans [up to $5M] {C&I}\n• Cut review time <30 days> using a C:\\ macro" },
   ],
   education: [
     { school: "University of Michigan", degree: "Bachelor of Business Administration", field: "Finance", gpa: "3.6", startMonth: "9", startYear: "2013", endMonth: "5", endYear: "2017", status: "Completed" },
@@ -105,7 +105,8 @@ async function check(name, fn) {
   await check("second job added with Add Another and filled", async () => {
     assert.strictEqual(await v("workExperience-2--jobTitle"), "Credit Analyst");
     assert.strictEqual(await v("workExperience-2--companyName"), "Great Lakes Bank");
-    assert.strictEqual(await v("workExperience-2--roleDescription"), "Underwrote commercial loans.");
+    assert.strictEqual(await v("workExperience-2--roleDescription"),
+      "Underwrote 'middle-market' loans (up to $5M) (C&I)\nCut review time 30 days using a C:/ macro");
   });
   await check("segmented dates accepted (keys only widget), no Invalid Date", async () => {
     assert.deepStrictEqual([await now("workExperience-2--startDate-dateSectionMonth-input"), await now("workExperience-2--startDate-dateSectionYear-input"),
@@ -178,6 +179,51 @@ async function check(name, fn) {
       assert.deepStrictEqual(errs, []);
     });
     await p2.close();
+  }
+
+  // ---------------------------------------------------------------- Questions + disclosures
+  await setStore({ profile: { ...PROFILE, questions: { relativesAtCompany: "No", militarySpouse: "No", currentEmployee: "No",
+    salaryExpectation: "$95,000 base + bonus, negotiable" } } });
+  {
+    const q = await ctx.newPage();
+    await q.goto(BASE + "?step=questions");
+    await q.locator("#wa-root .wa-btn").waitFor();
+    await autofill(q);
+    const txt = (id) => q.locator(`[id="${id}"]`).textContent();
+    const lq = await listed(q);
+    await check("screening questions answered from profile (incl. new common questions)", async () => {
+      assert.deepStrictEqual([await txt("age"), await txt("auth"), await txt("spons"), await txt("rel"), await txt("mil"), await txt("cur")],
+        ["Yes", "Yes", "No", "No", "No", "No"]);
+      assert.strictEqual(await q.locator("#comp").inputValue(), "$95,000 base + bonus, negotiable");
+    });
+    await check("unknown question left for the user", async () => assert.ok(lq.some((l) => /favourite colour.*No matching profile answer/.test(l)), lq.join(" | ")));
+    await check("Name and Date filled (not treated as disclosures); employee id left alone", async () => {
+      assert.strictEqual(await q.locator("#siName").inputValue(), "Jordan Rivera");
+      const d = new Date();
+      assert.deepStrictEqual(await q.evaluate(() => [...document.querySelectorAll("[data-automation-id^=dateSection]")].map((i) => i.getAttribute("aria-valuenow"))),
+        [String(d.getMonth() + 1), String(d.getDate()), String(d.getFullYear())]);
+      assert.strictEqual(await q.locator("#empId").inputValue(), "");
+    });
+    await check("disclosures not answered without approval; approve button offered", async () => {
+      assert.deepStrictEqual([await txt("hisp"), await txt("race"), await txt("gender"), await txt("vet")], ["Select One", "Select One", "Select One", "Select One"]);
+      assert.match(await q.locator("#wa-root .wa-disclose").textContent(), /Answer 5 disclosures/);
+    });
+    await autofill(q, ".wa-disclose");
+    await check("after approval: employer's own 'decline' wording chosen", async () => {
+      assert.deepStrictEqual([await txt("hisp"), await txt("race"), await txt("gender"), await txt("vet")],
+        ["I do not wish to answer", "I do not wish to answer. (United States of America)", "I do not wish to answer", "I do not wish to self-identify"]);
+      assert.strictEqual(await q.locator("#d3").isChecked(), true);
+    });
+    await check("terms checkbox never ticked; Save and Continue never clicked", async () => {
+      assert.strictEqual(await q.locator("#agree").isChecked(), false);
+      assert.strictEqual(await q.evaluate(() => !!window.__nextClicked), false);
+    });
+    await check("one outline per question (no nested double boxes)", async () => {
+      const nested = await q.evaluate(() => [...document.querySelectorAll(".wa-filled,.wa-unfilled,.wa-kept")]
+        .filter((e) => e.parentElement.closest(".wa-filled,.wa-unfilled,.wa-kept")).length);
+      assert.strictEqual(nested, 0);
+    });
+    await q.close();
   }
 
   await ctx.close();

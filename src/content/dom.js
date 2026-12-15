@@ -92,10 +92,17 @@
     el.click();
   }
 
+  const KEY_CODES = { Enter: 13, Escape: 27, Backspace: 8, Tab: 9, ArrowDown: 40, ArrowUp: 38 };
+  function keyEvent(type, key) {
+    const keyCode = KEY_CODES[key] ?? (key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0);
+    const code = KEY_CODES[key] ? key : /\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`;
+    const e = new KeyboardEvent(type, { bubbles: true, cancelable: true, key, code, keyCode, which: keyCode, charCode: type === "keypress" ? keyCode : 0 });
+    // Some Chrome versions ignore keyCode/which in the init dict; React and Workday read them.
+    for (const [k, v] of Object.entries({ keyCode, which: keyCode })) if (e[k] !== v) Object.defineProperty(e, k, { get: () => v });
+    return e;
+  }
   function pressKey(el, key) {
-    for (const type of ["keydown", "keypress", "keyup"]) {
-      el.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, key, code: key }));
-    }
+    for (const type of ["keydown", "keypress", "keyup"]) el.dispatchEvent(keyEvent(type, key));
   }
 
   // Highlights: unfilled fields get an outline the user can find.
@@ -119,6 +126,6 @@
 
   Object.assign(WA, {
     sleep, norm, isVisible, waitFor, setNativeValue, typeInto, setChecked,
-    matchScore, bestOption, click, pressKey, markUnfilled, markFilled, clearMarks,
+    matchScore, bestOption, click, pressKey, keyEvent, markUnfilled, markFilled, clearMarks,
   });
 })();

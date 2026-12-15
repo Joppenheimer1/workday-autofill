@@ -12,8 +12,8 @@ A Chrome extension (Manifest V3) that fills Workday job applications from a prof
 |---|---|
 | My Information | How did you hear, previously employed, country, legal name, address, state, postal code, email, phone type, phone number |
 | My Experience | Attaches your saved résumé. Adds and fills work experience entries (title, company, location, currently work here, month/year dates, description) and education entries (school search, degree, field of study search, GPA, years). Skills, LinkedIn, websites |
-| Application Questions | Work authorization, sponsorship, 18+, previous employment (matched by question text) |
-| Voluntary Disclosures / Self Identify | **Only if you allow it in settings:** gender, Hispanic/Latino, race, veteran, disability, name, today's date. Otherwise listed for you to answer |
+| Application Questions | Work authorization, sponsorship, 18+, previous/current employment, relatives at the company, military spouse, non-compete, relocation, travel, on-site, licenses, salary expectations, availability, highest education (matched by question text, from the profile's *Common questions*; unanswered ones are left for you) |
+| Voluntary Disclosures / Self Identify | Name and today's date always. Gender, Hispanic/Latino, race, veteran and disability **only after you approve**: either the panel's *Answer disclosures* button (that step only) or the setting |
 | Review | Nothing. It never submits |
 
 After each run, a panel groups the results:

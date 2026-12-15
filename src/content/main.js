@@ -19,7 +19,7 @@
       <div class="wa-panel-head"><strong>Workday Autofill</strong><button class="wa-x" title="Close">×</button></div>
       <div class="wa-summary"></div>
       <div class="wa-groups"></div>
-      <div class="wa-actions"><button class="wa-replace" type="button" hidden></button><button class="wa-diag" type="button" title="Copies field ids, labels and headings only: no values you typed">Copy page structure</button></div>
+      <div class="wa-actions"><button class="wa-replace" type="button" hidden></button><button class="wa-disclose" type="button" hidden></button><button class="wa-diag" type="button" title="Copies field ids, labels and headings only: no values you typed">Copy page structure</button></div>
       <p class="wa-note">Review everything, then click Save and Continue / Submit yourself.</p>
     </div>
     <button class="wa-btn" type="button" title="Fill this step from your saved profile">Autofill</button>`;
@@ -29,6 +29,9 @@
   host.querySelector(".wa-x").onclick = () => (panel.hidden = true);
   const replaceBtn = host.querySelector(".wa-replace");
   replaceBtn.onclick = () => run({ overwriteExisting: true });
+  const discloseBtn = host.querySelector(".wa-disclose");
+  // One-off approval: answers this step's disclosure questions with the saved answers.
+  discloseBtn.onclick = () => run({ fillDisclosures: true });
   host.querySelector(".wa-diag").onclick = async (e) => {
     await navigator.clipboard.writeText(structureDump());
     e.target.textContent = "Copied (no personal values)";
@@ -69,6 +72,7 @@
     ["fail", "Couldn't complete"],
     ["missing", "Missing from your profile"],
     ["manual", "Needs you"],
+    ["disclosure", "Voluntary disclosures (your approval needed)"],
     ["kept", "Kept existing values"],
     ["ok", "Filled and accepted"],
   ];
@@ -111,6 +115,9 @@
     const kept = report.byKind("kept").length;
     replaceBtn.hidden = !kept;
     replaceBtn.textContent = `Replace ${kept} kept value${kept === 1 ? "" : "s"} with my profile`;
+    const disc = report.byKind("disclosure").length;
+    discloseBtn.hidden = !disc;
+    discloseBtn.textContent = `Answer ${disc} disclosure${disc === 1 ? "" : "s"} with my saved answers`;
   }
 
   // ---------------------------------------------------------------- fill

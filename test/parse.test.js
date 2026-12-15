@@ -71,6 +71,10 @@ check("B education + labelled skill lists + project", () => {
 check("street address and postal code always flagged, never guessed", () => {
   for (const r of [A, B]) { assert.ok(r.flags["address.line1"]); assert.strictEqual(r.profile.address.line1, undefined); }
 });
+check("PDF symbol-font bullets (private-use glyphs) are stripped from descriptions", () => {
+  const r = parseResume("Sam Lee\nsam@example.com\nExperience\nAnalyst | Acme Corp\tJan 2020 - Present\n\uf0b7 Built models\n\uf0a7 Ran reports");
+  assert.strictEqual(r.profile.experience[0].description, "Built models\nRan reports");
+});
 check("empty input", () => {
   const r = parseResume("");
   assert.strictEqual(r.profile.experience.length, 0);

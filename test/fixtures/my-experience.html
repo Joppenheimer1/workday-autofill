@@ -137,7 +137,7 @@ const closeLists = () => document.querySelectorAll('[role="listbox"]').forEach((
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeLists();
   const c = e.target.closest?.("[data-automation-id=multiselectInputContainer]");
-  if (c && e.key === "Enter") {
+  if (c && e.keyCode === 13) {
     const q = e.target.value.toLowerCase();
     const hits = DATA[c.dataset.source].filter((x) => x.toLowerCase().includes(q));
     openList(e.target, hits, (t) => {
@@ -192,6 +192,19 @@ function addEntry(kind, sync) {
   };
   sync ? make() : setTimeout(make, 300);
 }
+// Workday prompts drop the typed query when the input loses focus.
+document.addEventListener("focusout", (e) => {
+  if (e.target.closest?.("[data-automation-id=multiselectInputContainer]")) { e.target.value = ""; e.target.dataset.committed = ""; }
+});
+// Workday rejects these characters in text fields.
+document.addEventListener("focusout", (e) => {
+  const f = e.target.closest?.('[data-automation-id="formField-roleDescription"]');
+  if (!f) return;
+  let err = f.querySelector('[data-automation-id="errorMessage"]');
+  if (!err) { err = el('<div data-automation-id="errorMessage" hidden></div>'); f.appendChild(err); }
+  const bad = /[<>\[\]"{}\\]/.test(e.target.value);
+  err.hidden = !bad; err.textContent = bad ? 'Contains illegal characters < > [ ] " { } \\' : "";
+});
 document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => addEntry(b.dataset.add)));
 document.querySelectorAll("#socialNetworkAccounts--linkedInAccount, #skills--skills").forEach(controlled);
 

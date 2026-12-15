@@ -43,7 +43,7 @@
   const COMPANY_WORDS = /\b(inc|llc|ltd|corp|corporation|company|co|group|bank|partners|holdings|technologies|solutions|labs|systems|services|financial|capital|university|college|hospital|agency|associates|consulting|foundation)\b\.?/i;
   const SCHOOL_WORDS = /\b(university|college|institute|school|academy|polytechnic|conservatory)\b/i;
   const DEGREE_RE = /\b(ph\.?\s?d\.?|doctor(ate| of [a-z ]+)?|m\.?b\.?a\.?|master'?s?( of [a-z ]+| degree)?|m\.?\s?(s|a|eng|ed|f\.?a)\.?(?=[\s,|]|$)|bachelor'?s?( of [a-z ]+| degree)?|b\.?\s?(s|a|sc|eng|f\.?a|b\.?a)\.?(?=[\s,|]|$)|associate'?s?( of [a-z ]+| degree)|a\.?\s?(a|s)\.?(?=[\s,|]|$)|high school diploma|ged)/i;
-  const BULLET_RE = /^[\s]*[-•*▪◦●‣·–]\s*/;
+  const BULLET_RE = /^[\s]*[-•*▪◦●‣·–■□►▸➢➤✓✔○]\s*/;
   const SPLIT_RE = /\s*(?:\||•|·|—|–|\t|\s{2,}|\s-\s)\s*/;
 
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
@@ -278,7 +278,7 @@
   }
 
   function parseResume(text) {
-    const lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.replace(/ /g, " ").trimEnd()).filter((l) => l.trim());
+    const lines = String(text || "").replace(/\r/g, "").replace(/[\uE000-\uF8FF]/g, "• ").split("\n").map((l) => l.replace(/ /g, " ").trimEnd()).filter((l) => l.trim());
     const p = {
       personal: { firstName: "", middleName: "", lastName: "", email: "", phone: "" },
       address: { city: "", state: "", country: "" },

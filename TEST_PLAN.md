@@ -7,11 +7,11 @@ Markup varies between employers, so confirm each phase on at least 3 different W
 **Never click Submit while testing.** Stop at Review.
 
 ## 0. Automated (`npm test`): run on every change
-| Suite | What it proves | Status (v0.2.0) |
+| Suite | What it proves | Status (v0.3.0) |
 |---|---|---|
-| `test/parse.test.js` | Two résumé layouts parse correctly. Missing months/addresses are flagged, never invented. | 11/11 pass |
+| `test/parse.test.js` | Two résumé layouts parse correctly. Missing months/addresses are flagged, never invented. | 12/12 pass |
 | `test/options.e2e.js` | Real options page with the extension loaded: PDF upload → form filled → missing fields highlighted → edit clears highlight → reorder/add/remove → save → reload persists → résumé bytes stored intact → DOCX upload keeps fields the résumé lacks. No page errors. | 12/12 pass |
-| `test/workday.e2e.js` | Mock My Information + strict mock My Experience (React-style reverting inputs, key-only date spinbuttons, async search, async Add, pre-filled "test" entry) | 16/16 pass |
+| `test/workday.e2e.js` | Mock My Information. Strict mock My Experience: React-style reverting inputs, key-only date spinbuttons, async search that needs keyCode 13 and clears on blur, illegal-character validation, async Add, pre-filled "test" entry. Questions/disclosures mock using Raymond James's question wording | 23/23 pass |
 
 What `workday.e2e.js` checks:
 - Old values are kept and reported, then replaced only via **Replace kept values**.

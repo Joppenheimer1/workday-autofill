@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Mock Workday: Questions + disclosures</title></head>
+<body>
+<!-- Questions as they appear on a real Workday tenant (wording from the
+     user's screenshots), voluntary disclosures and the CC-305 form fields. -->
+<ol><li data-automation-id="progressBarActiveStep">Application Questions</li></ol>
+<div data-automation-id="applyFlowPrimaryQuestionsPage">
+  <h2>Application Questions</h2>
+  <div id="q"></div>
+  <h3>Voluntary Self-Identification of Disability</h3>
+  <div id="si"></div>
+  <h3>Terms and Conditions</h3>
+  <div data-automation-id="formField-agreementCheckbox"><input type="checkbox" id="agree"><label for="agree">I agree to the terms and conditions*</label></div>
+  <button data-automation-id="pageFooterNextButton" onclick="window.__nextClicked = true">Save and Continue</button>
+</div>
+<script>
+const YN = ["Yes", "No"];
+const QUESTIONS = [
+  ["age", "Are you at least 18 years of age?", YN],
+  ["auth", "Are you legally authorized to work in the country in which this role is located?", YN],
+  ["spons", "Do you now, or will you in the future, need sponsorship from an employer in order to obtain, extend or renew your authorization to work in the country in which this role is located?", YN],
+  ["rel", "Do you have any relatives (including by marriage) or persons with whom you have a close familial or household relationship (such as a roommate, fiancée, common law spouse, or domestic partner) currently working for Raymond James or a Raymond James-affiliated company?", YN],
+  ["mil", "Are you a military spouse?", YN],
+  ["cur", "Are you a current employee of Raymond James or a Raymond James affiliated company?", YN],
+  ["comp", "What are your expectations for total compensation (salary + bonus)?", null],
+  ["fav", "What is your favourite colour?", null],
+  ["hisp", "Do you identify your ethnicity as Hispanic or Latino ?", ["Yes", "No", "I do not wish to answer"]],
+  ["race", "What is your race?", ["Asian (Not Hispanic or Latino) (United States of America)", "White (Not Hispanic or Latino) (United States of America)", "I do not wish to answer. (United States of America)"]],
+  ["gender", "What is your gender?", ["Male", "Female", "I do not wish to answer"]],
+  ["vet", "Are you a veteran?", ["I am not a veteran", "I identify as one or more of the classifications of protected veteran", "I do not wish to self-identify"]],
+];
+const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+for (const [id, label, opts] of QUESTIONS) {
+  const f = el(`<div data-automation-id="formField-${id}"><label for="${id}">${label}<abbr>*</abbr></label></div>`);
+  if (opts) {
+    const b = el(`<button aria-haspopup="listbox" id="${id}">Select One</button>`);
+    b.addEventListener("click", () => {
+      document.querySelectorAll("[role=listbox]").forEach((l) => l.remove());
+      setTimeout(() => {
+        const lb = el('<ul role="listbox"></ul>');
+        for (const o of opts) { const li = el('<li role="option"></li>'); li.textContent = o; li.onclick = () => { b.textContent = o; lb.remove(); }; lb.appendChild(li); }
+        b.after(lb);
+      }, 120);
+    });
+    f.appendChild(b);
+  } else {
+    const t = el(`<textarea id="${id}"></textarea>`);
+    t.addEventListener("input", () => (t.dataset.committed = t.value));
+    t.addEventListener("focusout", () => { if (t.value !== (t.dataset.committed || "")) t.value = t.dataset.committed || ""; });
+    f.appendChild(t);
+  }
+  document.getElementById("q").appendChild(f);
+}
+// CC-305: name, employee id, MM/DD/YYYY date, disability checkboxes
+const si = document.getElementById("si");
+si.append(
+  el(`<div data-automation-id="formField-name"><label for="siName">Name<abbr>*</abbr></label><input id="siName"></div>`),
+  el(`<div data-automation-id="formField-employeeId"><label for="empId">Employee ID (if applicable)</label><input id="empId"></div>`),
+  el(`<div data-automation-id="formField-dateSignedOn"><label>Date<abbr>*</abbr></label><div data-automation-id="dateInputWrapper"></div></div>`),
+  el(`<fieldset data-automation-id="formField-disability"><legend>Please check one of the boxes below: disability status*</legend>
+      <input type="checkbox" id="d1"><label for="d1">Yes, I have a disability (or previously had a disability)</label>
+      <input type="checkbox" id="d2"><label for="d2">No, I do not have a disability and have not had one in the past</label>
+      <input type="checkbox" id="d3"><label for="d3">I do not want to answer</label></fieldset>`));
+si.querySelector("#siName").addEventListener("input", (e) => (e.target.dataset.committed = e.target.value));
+const wrap = si.querySelector("[data-automation-id=dateInputWrapper]");
+for (const [s, len] of [["Month", 2], ["Day", 2], ["Year", 4]]) {
+  const inp = el(`<input role="spinbutton" data-automation-id="dateSection${s}-input">`);
+  let buf = "";
+  inp.addEventListener("focus", () => (buf = ""));
+  inp.addEventListener("keydown", (e) => { if (/^\d$/.test(e.key)) { e.preventDefault(); buf = (buf + e.key).slice(-len); inp.value = buf; inp.setAttribute("aria-valuenow", String(+buf)); } });
+  wrap.appendChild(inp);
+}
+</script>
+</body></html>

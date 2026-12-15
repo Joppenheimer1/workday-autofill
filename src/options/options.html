@@ -100,8 +100,26 @@
     </section>
 
     <section>
+      <h2>Common questions</h2>
+      <p class="hint">Used to answer screening questions. "Ask me" (or blank) means the question is left for you.</p>
+      <div class="grid">
+        <label>Relatives or household members work at the company? <select data-k="questions.relativesAtCompany"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Current employee of the company? <select data-k="questions.currentEmployee"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Are you a military spouse? <select data-k="questions.militarySpouse"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Bound by a non-compete / non-solicit? <select data-k="questions.nonCompete"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Willing to relocate? <select data-k="questions.willingToRelocate"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Willing to travel? <select data-k="questions.willingToTravel"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Willing to work on-site / hybrid? <select data-k="questions.onsiteOk"><option value="">Ask me</option><option>Yes</option><option>No</option></select></label>
+        <label>Salary expectations <input data-k="questions.salaryExpectation" placeholder="e.g. $95,000 base + bonus, negotiable"></label>
+        <label>Availability / start date <input data-k="questions.availability" placeholder="e.g. Two weeks' notice"></label>
+        <label>Licenses held <input data-k="questions.licenses" placeholder="e.g. FINRA Series 7, 66 or None"></label>
+        <label>Highest education level <input data-k="questions.highestEducation" placeholder="e.g. Bachelor's Degree"></label>
+      </div>
+    </section>
+
+    <section>
       <h2>Voluntary self-identification (EEO)</h2>
-      <p class="hint">Optional. The defaults decline to answer. Wording varies by employer, so the extension also accepts the employer's own "decline" option.</p>
+      <p class="hint">Optional. The defaults decline to answer. These are only used when you approve it on the page (the panel's "Answer disclosures" button) or turn on the setting below. Wording varies by employer, so the employer's own "decline" option is accepted too.</p>
       <div class="grid">
         <label>Gender <select data-k="eeo.gender"><option>I do not wish to answer</option><option>Male</option><option>Female</option><option>Non-binary</option></select></label>
         <label>Hispanic or Latino? <select data-k="eeo.hispanic"><option>I do not wish to answer</option><option>Yes</option><option>No</option></select></label>

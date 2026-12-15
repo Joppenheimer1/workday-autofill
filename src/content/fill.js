@@ -56,19 +56,32 @@
   async function typeKeys(el, str) {
     el.focus();
     for (const ch of String(str)) {
-      const code = /\d/.test(ch) ? `Digit${ch}` : `Key${ch.toUpperCase()}`;
-      const opts = { bubbles: true, cancelable: true, key: ch, code, keyCode: ch.charCodeAt(0), which: ch.charCodeAt(0) };
       const before = el.value;
-      const notCancelled = el.dispatchEvent(new KeyboardEvent("keydown", opts));
-      el.dispatchEvent(new KeyboardEvent("keypress", opts));
+      const notCancelled = el.dispatchEvent(WA.keyEvent("keydown", ch));
+      el.dispatchEvent(WA.keyEvent("keypress", ch));
       if (notCancelled && el.value === before) {
         el.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, data: ch, inputType: "insertText" }));
         WA.setNativeValue(el, before + ch);
         el.dispatchEvent(new InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
       }
-      el.dispatchEvent(new KeyboardEvent("keyup", opts));
+      el.dispatchEvent(WA.keyEvent("keyup", ch));
       await sleep(15);
     }
+  }
+
+  // Type into a search box and keep focus on it: search prompts clear their
+  // query when they lose focus, so no blur here.
+  async function typeSearch(el, term) {
+    el.focus();
+    el.click();
+    WA.setNativeValue(el, "");
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    WA.setNativeValue(el, term);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, data: term, inputType: "insertText" }));
+    el.dispatchEvent(WA.keyEvent("keyup", term.slice(-1) || "a"));
+    await sleep(80);
+    if (el.value !== term) { WA.setNativeValue(el, ""); await typeKeys(el, term); }
+    return el.value === term;
   }
 
   // ---------------------------------------------------------------- choice controls
@@ -184,7 +197,7 @@
         const key = el || {};
         const prev = items.get(key);
         // Don't let a later, weaker result hide an earlier problem for the same field.
-        const rank = { ok: 0, kept: 1, missing: 2, manual: 2, fail: 3, invalid: 4 };
+        const rank = { ok: 0, kept: 1, missing: 2, manual: 2, disclosure: 2, fail: 3, invalid: 4 };
         if (prev && rank[prev.kind] > rank[kind]) return;
         items.set(key, { el, label, kind, reason });
         if (!el) return;
@@ -223,6 +236,6 @@
     }
   }
 
-  WA.fill = { settle, fieldError, text, typeKeys, radio, checkbox, nativeSelect, listbox, attachFile, closePopups,
+  WA.fill = { settle, fieldError, text, typeKeys, typeSearch, radio, checkbox, nativeSelect, listbox, attachFile, closePopups,
     freshOptions, visibleOptions, openLists, labelFor, makeReport, recheck, same };
 })();

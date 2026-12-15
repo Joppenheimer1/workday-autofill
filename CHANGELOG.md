@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0: Fixes from the second Raymond James test
+
+| Symptom on the live page | Root cause | Fix |
+|---|---|---|
+| School or University still empty ("required and must have a value") | Two problems the 0.2.0 mock was too lenient to catch: (1) Enter was sent without `keyCode 13`, which Workday's handler checks; (2) the query was typed with the general text filler, which blurs the field, and Workday prompts clear their query on blur. The mock now behaves the same way, and the tests failed until this was fixed. | Real key codes on all synthetic key events. Search text is typed with focus kept, then Enter, then the fresh results are picked. Also fixes skills and "how did you hear". |
+| Role Description: "Contains illegal characters < > [ ] \" { } \\" | Descriptions copied from the résumé contained those characters, plus symbol-font bullet glyphs (U+F0B7 etc.) from PDFs. | Workday text values are cleaned (`"` → `'`, brackets/braces → parentheses, `\` → `/`, `<` `>` removed, bullet glyphs dropped). The parser also strips private-use bullet glyphs. |
+| Name and Date on the disability form left empty | They were wrongly grouped with disclosure questions. | Always filled from the profile and today's date. Employee ID is left alone. |
+| Disclosures needed a trip to settings | Approval was only possible through the settings page. | The panel offers **Answer N disclosures with my saved answers**, a one-off approval for that step. "What is your gender?" is now recognised, and more "decline" wordings are accepted. |
+| Double outlines around some questions | Nested field containers were both outlined. | Only the innermost container is used. |
+
+### Added
+- More screening questions, answered from a new **Common questions** profile section: relatives at the company, current employee, military spouse, non-compete, relocation, travel, on-site/hybrid, licenses (e.g. FINRA), salary expectations, availability, highest education. Each defaults to "Ask me", so nothing is answered until you set it.
+
 ## 0.2.0: Fixes from testing on Raymond James's Workday portal, plus résumé import
 
 ### Root causes found

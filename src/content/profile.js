@@ -22,6 +22,12 @@
       authorizedUS: "Yes", requireSponsorship: "No", over18: "Yes",
       previouslyEmployed: "No", howHeard: "LinkedIn",
     },
+    // Common application questions. Blank means "ask me": never guessed.
+    questions: {
+      relativesAtCompany: "", militarySpouse: "", currentEmployee: "", nonCompete: "",
+      willingToRelocate: "", willingToTravel: "", onsiteOk: "", licenses: "",
+      salaryExpectation: "", availability: "", highestEducation: "",
+    },
     eeo: {
       gender: "I do not wish to answer", ethnicity: "I do not wish to answer",
       hispanic: "I do not wish to answer", veteran: "I do not wish to answer",

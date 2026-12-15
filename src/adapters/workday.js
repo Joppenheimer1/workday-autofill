@@ -42,7 +42,9 @@
       const c = l.closest('[data-automation-id^="formField"]') || l.parentElement?.parentElement;
       if (c) set.add(c);
     });
-    return [...set].filter(isVisible);
+    // Keep the innermost container only, so one question gets one outline.
+    const list = [...set].filter(isVisible);
+    return list.filter((c) => !list.some((o) => o !== c && c.contains(o)));
   }
 
   function labelText(container) {
@@ -123,9 +125,7 @@
       await F.closePopups();
       const stale = new Set(F.visibleOptions());
       const before = pills(container).length;
-      input.focus();
-      await F.text(input, term, { overwrite: true });
-      input.focus();
+      await F.typeSearch(input, term);
       pressKey(input, "Enter");
       for (let depth = 0; depth < 3; depth++) {
         const opts = (await F.freshOptions(stale, 5000)).filter((o) => !/^no items|no results/i.test(o.textContent.trim()));
@@ -185,10 +185,21 @@
     return ok ? { status: "ok" } : { status: "fail", detail: "Date wasn't accepted" };
   }
 
+  // Workday rejects < > [ ] " { } \ in text fields ("Contains illegal characters").
+  // Also drop bullet glyphs that PDFs carry (including private-use symbol-font
+  // characters such as U+F0B7).
+  function workdayText(v) {
+    return String(v)
+      .replace(/[\uE000-\uF8FF]/g, "")
+      .replace(/^[ \t]*[•●▪◦‣■□►▸➢➤✓✔○·*–-][ \t]*/gm, "")
+      .replace(/[“”"]/g, "'").replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/\\/g, "/").replace(/[<>]/g, "")
+      .replace(/[ \t]+\n/g, "\n").trim();
+  }
+
   async function fillField(f, value, ctx, opts = {}) {
     const o = { overwrite: ctx.settings.overwriteExisting, ...opts };
     switch (f.kind) {
-      case "text": return F.text(f.el, value, o);
+      case "text": return F.text(f.el, workdayText(value), o);
       case "dropdown": return F.listbox(f.el, value, o);
       case "prompt": return prompt(f.el, f.container, value, o);
       case "radio": return F.radio(f.radios, value, o);
@@ -399,21 +410,39 @@
   }
 
   // ---------------------------------------------------------------- questions / disclosures
-  const DISCLOSURE = /gender|sex\b|hispanic|latino|race|ethnic|veteran|disabilit|sexual orientation|transgender|pronoun/;
+  const DISCLOSURE = /gender|\bsex\b|hispanic|latino|\brace\b|ethnic|veteran|disabilit|sexual orientation|transgender|pronoun/;
 
+  // Matched against the question's label text (normalised: lowercase, no punctuation).
+  // `company` questions mention the employer, so they're matched loosely.
   function questionSpecs(p) {
+    const q = p.questions || {};
     return [
-      { name: "Work authorization", re: /(legally )?authori[sz]ed to work|eligible to work|right to work/, value: p.workAuth.authorizedUS },
+      { name: "Age 18+", re: /18 years|age of 18|at least 18|over 18/, value: p.workAuth.over18 },
       { name: "Sponsorship", re: /sponsor/, value: p.workAuth.requireSponsorship },
-      { name: "Age 18+", re: /18 years|age of 18|at least 18/, value: p.workAuth.over18 },
-      { name: "Previously employed", re: /previously (worked|been employed)|former employee/, value: p.workAuth.previouslyEmployed },
-      { name: "Gender", re: /^gender|^sex\b/, value: p.eeo.gender, disclosure: true },
+      { name: "Work authorization", re: /authori[sz]ed to work|eligible to work|right to work|legally (able|permitted) to work/, value: p.workAuth.authorizedUS },
+      { name: "Relatives at company", re: /relative|family member|familial|household relationship|related to (anyone|an employee)/, value: q.relativesAtCompany },
+      { name: "Military spouse", re: /military spouse|spouse of (a )?(military|service member)/, value: q.militarySpouse },
+      { name: "Current employee", re: /(are you|currently) (a )?current(ly)? (employee|employed)|current employee of|currently employed (by|with|at) (the company|us|raymond|this)/, value: q.currentEmployee },
+      { name: "Previously employed", re: /previously (worked|been employed)|former employee|ever (worked|been employed) (for|by|at)/, value: p.workAuth.previouslyEmployed },
+      { name: "Non-compete", re: /non ?compete|non ?solicit|restrictive covenant/, value: q.nonCompete },
+      { name: "Willing to relocate", re: /relocat/, value: q.willingToRelocate },
+      { name: "Willing to travel", re: /willing(ness)? to travel|travel requirement|able to travel/, value: q.willingToTravel },
+      { name: "Work arrangement", re: /(on ?site|in office|hybrid|in the office).*(willing|able|comfortable)|(willing|able|comfortable).*(on ?site|in office|hybrid)/, value: q.onsiteOk },
+      { name: "Licenses", re: /finra|series (6|7|63|65|66)|securities licen|licen[cs]es? (do you|held)|hold any licen/, value: q.licenses },
+      { name: "Salary expectations", re: /salary|compensation|pay expectation|desired pay|expected pay/, value: q.salaryExpectation },
+      { name: "Start date", re: /when can you start|available to start|start date|earliest (start|available)|notice period/, value: q.availability },
+      { name: "Highest education", re: /highest (level of )?(education|degree)/, value: q.highestEducation },
+      { name: "Gender", re: /gender|\bsex\b/, value: p.eeo.gender, disclosure: true },
       { name: "Hispanic/Latino", re: /hispanic|latino/, value: p.eeo.hispanic, disclosure: true },
-      { name: "Race/Ethnicity", re: /race|ethnicit/, value: p.eeo.ethnicity, disclosure: true },
+      { name: "Race/Ethnicity", re: /\brace\b|ethnicit/, value: p.eeo.ethnicity, disclosure: true },
       { name: "Veteran status", re: /veteran/, value: p.eeo.veteran, disclosure: true },
       { name: "Disability", re: /disabilit/, value: p.eeo.disability, disclosure: true },
     ];
   }
+
+  const DECLINE = ["I do not wish to answer", "I don't wish to answer", "I do not want to answer", "I don't want to answer",
+    "Decline to self identify", "Decline to Self-Identify", "I choose not to disclose", "Prefer not to say", "I prefer not to answer", "Decline to answer",
+    "I do not wish to self-identify", "I don't wish to self-identify", "I do not wish to self identify"];
 
   async function fillQuestionnaire(p, report, ctx) {
     const specs = questionSpecs(p);
@@ -421,36 +450,35 @@
       const text = labelText(c);
       const ctl = controlOf(c);
       if (!ctl) continue;
-      if (/terms|conditions|i (have read|agree|certify|acknowledge)|consent|attest/.test(text)) {
+      if (/terms|conditions|i (have read|agree|certify|acknowledge)|consent|attest/.test(text) && ctl.kind === "checkbox") {
         report.manual(c, "Agreement", "Review and accept this yourself");
         continue;
       }
+      // Not disclosures: always filled from the profile.
+      if (/^(your )?(full |legal )?name$/.test(text)) {
+        report.result(c, "Name", await fillField({ container: c, ...ctl }, [p.personal.firstName, p.personal.lastName].filter(Boolean).join(" "), ctx));
+        continue;
+      }
+      if (/^(today s )?date$/.test(text) && ctl.kind === "date") {
+        const d = new Date();
+        report.result(c, "Date", await date(c, { month: d.getMonth() + 1, day: d.getDate(), year: d.getFullYear() }, { overwrite: false }));
+        continue;
+      }
+      if (/employee id/.test(text)) continue; // only for current employees; optional
       const spec = specs.find((s) => s.re.test(text)) || (DISCLOSURE.test(text) ? { name: text.slice(0, 50), disclosure: true } : null);
       if (!spec) {
         if (isEmpty(ctl)) report.manual(c, text.slice(0, 60), "No matching profile answer");
         continue;
       }
       if (spec.disclosure && !ctx.settings.fillDisclosures) {
-        report.manual(c, spec.name, "Voluntary disclosure: answer it yourself (or allow it in settings)");
+        report.add(c, spec.name, "disclosure", "Voluntary disclosure: approve below to use your saved answer");
         continue;
       }
-      if (empty(spec.value)) { report.missing(c, spec.name); continue; }
-      const value = /not (wish|want)|decline|prefer not/i.test(spec.value)
-        ? [spec.value, "I do not wish to answer", "I don't wish to answer", "Decline to self identify", "I do not want to answer", "Prefer not to say", "I choose not to disclose"]
-        : spec.value;
+      if (empty(spec.value)) { report.missing(c, spec.name, "Not in your profile (Common questions)"); continue; }
+      const value = /not (wish|want)|decline|prefer not/i.test(spec.value) ? [spec.value, ...DECLINE] : spec.value;
       let res;
       try { res = await fillField({ container: c, ...ctl }, value, ctx); } catch (e) { console.warn(e); res = { status: "fail" }; }
       report.result(c, spec.name, res);
-    }
-    if (ctx.settings.fillDisclosures) {
-      await fillSpecs(document, [
-        { name: "Name", ids: ["name"], label: /^(your )?name$/, value: [p.personal.firstName, p.personal.lastName].filter(Boolean).join(" "), optional: true },
-      ], report, ctx);
-      const today = findField(document, { label: /^(today s )?date$/ });
-      if (today && today.kind === "date") {
-        const d = new Date();
-        report.result(today.container, "Date", await date(today.container, { month: d.getMonth() + 1, day: d.getDate(), year: d.getFullYear() }, { overwrite: false }));
-      }
     }
   }
 
