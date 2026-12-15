@@ -73,10 +73,31 @@
   const isBullet = (l) => BULLET_RE.test(l);
   const stripBullet = (l) => l.replace(BULLET_RE, "").trim();
 
+  // Headings by keyword, for the many variants ("LANGUAGE AND IT SKILLS",
+  // "PROJECTS & RESEARCH", "Technical Skills and Interests"). Order matters:
+  // "project experience" is projects, "language and it skills" is skills.
+  const HEADING_KEYWORDS = [
+    ["skills", /skill|technolog|competenc|tools?\b|proficienc/],
+    ["projects", /project/],
+    ["education", /education|academic/],
+    ["experience", /experience|employment|work history|career/],
+    ["certifications", /certific|licen[cs]/],
+    ["languages", /^languages?$/],
+    ["other", /award|honou?r|interest|volunteer|leadership|activit|publication|involvement|affiliation|additional|extracurricular|reference/],
+  ];
   function headingOf(line) {
-    const t = clean(line).replace(/[:\s]+$/, "").toLowerCase();
+    const raw = clean(line).replace(/[:\s]+$/, "");
+    const t = raw.toLowerCase();
     if (t.length > 45) return null;
     for (const [name, re] of SECTIONS) if (re.test(t)) return name;
+    // Keyword match only for lines that look like headings: ALL CAPS, or a
+    // short Title-Case line without digits or sentence punctuation.
+    const caps = /[A-Z]/.test(raw) && raw === raw.toUpperCase();
+    const titleish = !/[\d.,;|@]/.test(raw) && raw.split(/\s+/).length <= 5 && raw.split(/\s+/).every((w) => /^[A-Z&]|^(and|of|the|in|&)$/.test(w));
+    if (!caps && !titleish) return null;
+    if (/\d/.test(raw)) return null;
+    if (TITLE_WORDS.test(raw) || COMPANY_WORDS.test(raw.replace(/\b(technical|skills?)\b/gi, ""))) return null; // "Technology Analyst", "Acme Technologies"
+    for (const [name, re] of HEADING_KEYWORDS) if (re.test(t)) return name;
     return null;
   }
 
@@ -313,7 +334,7 @@
     parseHeader(sec.header, lines, p, flags);
     parseExperience(sec.experience || [], p, flags);
     parseEducation(sec.education || [], p, flags);
-    p.skills = [...new Set(splitList(sec.skills || []))];
+    p.skills = [...new Set(splitList((sec.skills || []).filter((l) => !/^\W*(interests?|hobbies|activities)\s*:/i.test(l))))];
     p.certifications = (sec.certifications || []).map(stripBullet).map(clean).filter(Boolean);
     p.languages = [...new Set(splitList(sec.languages || []))];
     parseProjects(sec.projects || [], p);

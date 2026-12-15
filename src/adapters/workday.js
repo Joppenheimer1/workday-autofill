@@ -198,21 +198,37 @@
     const wanted = parts.map((p) => String(+p[2]));
     if (existing.length === parts.length && parts.every((p, i) => +valueOf(p[1]) === +wanted[i])) return { status: "ok", detail: "already set" };
     if (existing.length && !overwrite) return { status: "kept", existing: parts.map((p) => valueOf(p[1]) || "?").join("/") };
-    for (const [, el, v, width] of parts) {
+    // Each segment: first enter the whole value at once. Typing digit by digit
+    // breaks year fields that expand a 2-digit year ("20" → "2020") on the fly.
+    // Only if the page rejects that, clear and type key by key (for spinbuttons
+    // that ignore anything but key presses). Always judged after blur.
+    const accepted = (el, v) => +valueOf(el) === +v;
+    const leave = async (el) => {
+      el.blur();
+      el.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+      await F.settle(container, { quiet: 150, max: 1500 });
+    };
+    const focusSeg = (el) => {
       const display = container.querySelector(`[data-automation-id="${el.dataset.automationId.replace("-input", "-display")}"]`);
       click(display && isVisible(display) ? display : el);
       el.focus();
-      // Clear, then type digits as key events (spinbuttons listen for keys).
+    };
+    for (const [, el, v, width] of parts) {
+      const text = String(v).padStart(width, "0");
+      focusSeg(el);
+      WA.setNativeValue(el, text);
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      await leave(el);
+      if (accepted(el, v)) continue;
+      focusSeg(el);
       el.select?.();
       pressKey(el, "Backspace");
       if (el.value) { WA.setNativeValue(el, ""); el.dispatchEvent(new Event("input", { bubbles: true })); }
-      await F.typeKeys(el, String(v).padStart(width, "0"));
+      await F.typeKeys(el, text);
       el.dispatchEvent(new Event("change", { bubbles: true }));
+      await leave(el);
     }
-    const last = parts.at(-1)[1];
-    last.blur();
-    last.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    await F.settle(container, { quiet: 150, max: 1500 });
     const ok = parts.every((p, i) => +valueOf(p[1]) === +wanted[i]);
     const err = F.fieldError(container);
     if (err) return { status: "fail", detail: err };
@@ -436,38 +452,61 @@
   const urlKey = (u) => String(u || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/in\//, "/").replace(/\/+$/, "");
 
   // Websites: Workday's own résumé parsing often adds entries already, so only
-  // add links that aren't on the page yet, and point out duplicates.
+  // add links that aren't on the page yet. Every input in the section is read
+  // directly (no reliance on per-entry markup). Duplicate entries can be
+  // deleted from the panel with one click.
   async function fillWebsites(p, report, ctx) {
     const sec = sectionRoot(/^websites?$/);
     if (!sec) return;
     const entryRe = /^websites? \d+$/;
     const linkedInField = findField(document, { ids: ["linkedinQuestion", "socialNetworkAccounts--linkedInAccount"], label: /linkedin/ });
-    const urlOf = (scope) => findField(scope, { idSuffix: ["--url"], label: /^url/ });
+    const urlInputs = () => [...sec.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])')].filter(isVisible);
     const seen = new Map();
-    if (linkedInField?.el?.value) seen.set(urlKey(linkedInField.el.value), "LinkedIn");
-    let scopes = entryScopes(sec, entryRe);
-    scopes.forEach((sc, i) => {
-      const f = urlOf(sc);
-      const v = f?.el?.value;
-      if (!v) return;
-      const k = urlKey(v);
-      if (seen.has(k)) report.manual(f.container, `Website ${i + 1}`, `Same link as ${seen.get(k)}: delete this entry`);
-      else seen.set(k, `Website ${i + 1}`);
-    });
+    if (linkedInField?.el?.value) seen.set(urlKey(linkedInField.el.value), linkedInField.el);
+    const dupes = [];
+    for (const inp of urlInputs()) {
+      if (!inp.value.trim()) continue;
+      const k = urlKey(inp.value);
+      if (seen.has(k)) dupes.push(inp); else seen.set(k, inp);
+    }
+    if (dupes.length) {
+      const scopes = entryScopes(sec, entryRe);
+      const deleteButtons = dupes.map((inp) => {
+        const scope = scopes.find((sc) => sc.contains(inp)) || inp.closest('[role="group"]');
+        return scope && [...scope.querySelectorAll("button")].find((b) => /^delete$|^remove$/.test(norm(b.textContent)) ||
+          /delete/i.test(b.getAttribute("data-automation-id") || "") || /^(delete|remove)/i.test(b.getAttribute("aria-label") || ""));
+      });
+      const action = deleteButtons.every(Boolean) ? {
+        label: `Delete ${dupes.length} duplicate link${dupes.length === 1 ? "" : "s"}`,
+        run: async () => {
+          // Delete from the last entry up so earlier entries keep their positions.
+          for (const b of deleteButtons.reverse()) {
+            click(b);
+            await F.settle(sec, { quiet: 250, max: 3000 });
+            const confirm = [...document.querySelectorAll('[role="dialog"] button, [data-automation-id*="ok" i]')].find((x) => isVisible(x) && /^(ok|delete|yes|confirm)$/.test(norm(x.textContent)));
+            if (confirm) { click(confirm); await F.settle(sec, { quiet: 250, max: 3000 }); }
+          }
+          const left = new Set(); let dup = 0;
+          for (const inp of urlInputs()) { const k = urlKey(inp.value); if (!k) continue; if (left.has(k)) dup++; left.add(k); }
+          return dup === 0;
+        },
+      } : null;
+      report.add(sec, "Websites", "manual", `${dupes.length} entr${dupes.length === 1 ? "y repeats" : "ies repeat"} a link already listed${action ? "" : ": delete the extras"}`, { action });
+    }
+
     const wanted = [p.links.github, p.links.website, ...(linkedInField ? [] : [p.links.linkedin])]
       .filter(Boolean).filter((u, i, a) => a.findIndex((x) => urlKey(x) === urlKey(u)) === i);
-    const toAdd = wanted.filter((u) => !seen.has(urlKey(u)) && !(linkedInField && /linkedin\.com/i.test(u) && urlKey(u) === urlKey(p.links.linkedin)));
-    for (const u of wanted) if (seen.has(urlKey(u))) report.add(null, `Website ${u}`, "ok", "Already on the page");
+    const toAdd = wanted.filter((u) => !seen.has(urlKey(u)));
     if (!toAdd.length) return;
-    // Fill empty existing entries first, then add new ones.
-    const empties = scopes.filter((sc) => { const f = urlOf(sc); return f && !f.el.value; });
-    const needed = toAdd.length - empties.length;
-    if (needed > 0) scopes = await ensureEntries(sec, entryRe, scopes.length + needed);
-    const targets = scopes.filter((sc) => { const f = urlOf(sc); return f && !f.el.value; });
-    for (let i = 0; i < toAdd.length; i++) {
-      const f = targets[i] && urlOf(targets[i]);
-      if (!f) { report.fail(sec, "Websites", `Couldn't add ${toAdd[i]}`); continue; }
-      report.result(f.container, `Website: ${toAdd[i]}`, await F.text(f.el, toAdd[i], { overwrite: false }));
+    for (const u of toAdd) {
+      let empty = urlInputs().find((i) => !i.value.trim());
+      if (!empty) {
+        const have = entryScopes(sec, entryRe).length;
+        await ensureEntries(sec, entryRe, have + 1);
+        empty = urlInputs().find((i) => !i.value.trim());
+      }
+      if (!empty) { report.fail(sec, `Website ${u}`, "Couldn't add an entry for it"); continue; }
+      report.result(containerOf(empty), `Website: ${u}`, await F.text(empty, u, { overwrite: false }));
     }
   }
 

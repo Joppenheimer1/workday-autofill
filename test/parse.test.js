@@ -95,6 +95,25 @@ check("degree line with GPA/coursework: degree and GPA split out", () => {
   const e = parseResume("Jo Doe\njo@x.com\nEducation\nBaruch College, CUNY\tNew York, NY\nBachelor of Science, 3.98/4 Jan 2025 | Coursework: Python, C++ | Minor in Economics").profile.education[0];
   assert.deepStrictEqual([e.school, e.degree, e.gpa, e.endYear], ["Baruch College, CUNY", "Bachelor of Science", "3.98", "2025"]);
 });
+check("heading variants: skills and projects don't leak into the last job", () => {
+  const r = parseResume([
+    "Jo Doe", "jo@x.com", "EXPERIENCE",
+    "Intern | Acme Corp\tMay 2025 - Aug 2025", "Built models for pricing.",
+    "QUANTITATIVE PROJECTS",
+    "Monte Carlo Pricing for Vanilla and Exotic Options\tMar 2024 - Mar 2024", "Simulated paths.",
+    "LANGUAGE AND IT SKILLS",
+    "Programming: Python, C++", "Other Technical: Excel, PowerPoint",
+    "Interests: crypto, baking",
+  ].join("\n"));
+  assert.strictEqual(r.profile.experience.length, 1);
+  assert.strictEqual(r.profile.experience[0].description, "Built models for pricing.");
+  assert.strictEqual(r.profile.projects[0].name, "Monte Carlo Pricing for Vanilla and Exotic Options");
+  assert.ok(r.profile.skills.includes("Python") && r.profile.skills.includes("Excel"), r.profile.skills.join(","));
+  assert.ok(!r.profile.skills.includes("baking"), "interests are not skills");
+  // Lines that are a company or job title are never taken as headings.
+  const r2 = parseResume("Jo Doe\njo@x.com\nExperience\nTechnology Analyst\tJan 2020 - Present\nAcme Technologies\tNew York, NY\nDid things.");
+  assert.deepStrictEqual([r2.profile.experience[0].title, r2.profile.experience[0].company], ["Technology Analyst", "Acme Technologies"]);
+});
 check("empty input", () => {
   const r = parseResume("");
   assert.strictEqual(r.profile.experience.length, 0);

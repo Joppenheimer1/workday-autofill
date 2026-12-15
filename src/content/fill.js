@@ -208,7 +208,7 @@
       result(el, label, res) {
         if (res.status === "ok") r.add(el, label, "ok", res.detail === "already set" ? "Already correct" : "");
         else if (res.status === "kept") r.add(el, label, "kept", `Kept existing "${String(res.existing).slice(0, 40)}"`);
-        else r.add(el, label, "fail", res.detail || "Couldn't fill", { choices: res.choices, choose: res.choose, remember: res.remember });
+        else r.add(el, label, "fail", res.detail || "Couldn't fill", { choices: res.choices, choose: res.choose, remember: res.remember, action: res.action });
       },
       ok: (el, label) => r.add(el, label, "ok"),
       fail: (el, label, reason) => r.add(el, label, "fail", reason),

@@ -109,6 +109,7 @@
         if (m.reason) { const sm = document.createElement("small"); sm.textContent = `· ${m.reason}`; li.appendChild(sm); }
         li.onclick = () => m.el?.scrollIntoView({ behavior: "smooth", block: "center" });
         if (m.choices?.length && m.choose) li.appendChild(choiceButtons(m, report, step));
+        if (m.action) li.appendChild(actionButton(m, report, step));
         ul.appendChild(li);
       }
       groups.appendChild(ul);
@@ -143,6 +144,25 @@
       };
       box.appendChild(b);
     }
+    return box;
+  }
+
+  // A one-off fix the user triggers from the panel (e.g. delete duplicate links).
+  function actionButton(m, report, step) {
+    const box = document.createElement("div");
+    box.className = "wa-choices";
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = m.action.label;
+    b.onclick = async (e) => {
+      e.stopPropagation();
+      b.disabled = true;
+      const ok = await m.action.run();
+      if (ok) report.add(m.el, m.label, "ok", "Duplicates deleted", { force: true });
+      else { b.disabled = false; b.textContent = `${m.action.label} (didn't finish: check the page)`; }
+      showReport(report, step);
+    };
+    box.appendChild(b);
     return box;
   }
 

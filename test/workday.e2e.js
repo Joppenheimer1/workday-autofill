@@ -136,13 +136,16 @@ async function check(name, fn) {
   });
   await check("résumé 'loading' status not mistaken for an error", async () =>
     assert.ok(!l1.some((l) => /Résumé/.test(l)), l1.join(" | ")));
+  await check("year boxes that expand 2-digit years get the full year (the '2020' bug)", async () => {
+    assert.deepStrictEqual([await v("education-1--firstYearAttended-dateSectionYear-input"), await v("education-2--lastYearAttended-dateSectionYear-input")], ["2013", "2027"]);
+  });
   await check("major not in the list: first listed alternative used", async () =>
     assert.deepStrictEqual(await pill("education-2--fieldOfStudy"), ["Applied Mathematics"]));
   await check("close school matches offered as buttons; picking one selects it and saves it on the profile", async () => {
-    const btns = page.locator("#wa-root .wa-choices button");
+    const btns = page.locator("#wa-root li", { hasText: "Education 1: School" }).locator(".wa-choices button");
     assert.deepStrictEqual(await btns.allTextContents(), ["University of Michigan - Ann Arbor", "University of Michigan - Dearborn"]);
     await btns.first().click();
-    await page.waitForFunction(() => !document.querySelector("#wa-root .wa-choices"), null, { timeout: 20000 });
+    await page.waitForFunction(() => ![...document.querySelectorAll("#wa-root li")].some((li) => /Education 1: School/.test(li.textContent) && li.querySelector(".wa-choices")), null, { timeout: 20000 });
     assert.deepStrictEqual(await pill("education-1--schoolName"), ["University of Michigan - Ann Arbor"]);
     const saved = await sw.evaluate(() => chrome.storage.local.get("profile"));
     assert.strictEqual(saved.profile.education[0].schoolAlternatives, "University of Michigan - Ann Arbor");
@@ -155,8 +158,13 @@ async function check(name, fn) {
   });
   await check("website + LinkedIn", async () => {
     assert.strictEqual(await v("webAddress-3--url"), "https://github.com/jrivera-demo");
-    assert.strictEqual(await page.locator('[id^="webAddress-"][id$="--url"]').count(), 3, "LinkedIn not added a third time");
-    assert.ok(l1.some((l) => /Website 2.*Same link as (LinkedIn|Website 1)/.test(l)), "existing duplicate pointed out");
+    assert.strictEqual(await page.locator('[id^="webAddress-"][id$="--url"]').count(), 3, "LinkedIn not added again");
+    assert.ok(l1.some((l) => /Websites.*2 entries repeat a link/.test(l)), "duplicates pointed out: " + l1.join(" | "));
+  });
+  await check("'Delete duplicate links' removes the repeated LinkedIn entries, keeps GitHub", async () => {
+    await page.locator("#wa-root .wa-choices button", { hasText: "Delete 2 duplicate links" }).click();
+    await page.waitForFunction(() => document.querySelectorAll('[id^="webAddress-"][id$="--url"]').length === 1, null, { timeout: 15000 });
+    assert.strictEqual(await v("webAddress-3--url"), "https://github.com/jrivera-demo");
     assert.strictEqual(await v("socialNetworkAccounts--linkedInAccount"), "https://linkedin.com/in/jordan-rivera-demo");
   });
   await check("values stick after blur (React-style revert didn't undo them)", async () => {

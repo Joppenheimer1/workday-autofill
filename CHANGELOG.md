@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0: Fifth Raymond James test
+
+| Report | Cause | Fix |
+|---|---|---|
+| Education years show 2020 (wanted 2025 / 2021) | The year was typed digit by digit, and Workday's year box expands a 2-digit year as you type: "2","0" → **2020**, then the remaining digits are ignored. | Each date part is entered whole first. Key-by-key typing is only a fallback when the page rejects that. Both are judged after the field loses focus. |
+| Skills (and interests) appended to the last job's description, projects listed as jobs | "LANGUAGE AND IT SKILLS" and the projects heading weren't recognised as section headings. | Headings are recognised by keyword (skills, projects, education, experience, certifications, awards/interests…) when a line looks like a heading. Lines that look like a job title or company are never treated as headings. "Interests:" lines aren't skills. |
+| Websites: three copies of LinkedIn | The duplicates come from Workday's own résumé parsing. The extension's per-entry lookup didn't find them, so it neither recognised nor flagged them. | Every link in the Websites section is read directly. Links already there aren't added again, and the panel offers **Delete N duplicate links** (uses each entry's Delete button). |
+
 ## 0.5.0: Fourth Raymond James test
 
 | Report | Cause | Fix |

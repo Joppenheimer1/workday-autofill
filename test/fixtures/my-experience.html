@@ -71,6 +71,19 @@ function controlled(input) {
 }
 
 // ---- Workday-style segmented date: keys only
+// Education years behave like Workday's real year box: it takes typed input,
+// and expands a 2-digit year as you type ("20" → "2020").
+function yearWidget(id, label) {
+  const w = el(`<div data-automation-id="formField-${id}"><label>${label}*</label><div data-automation-id="dateInputWrapper"></div><div data-automation-id="errorMessage" hidden></div></div>`);
+  const inp = el(`<input id="${id}-dateSectionYear-input" data-automation-id="dateSectionYear-input" aria-label="Year" maxlength="4">`);
+  inp.addEventListener("input", () => {
+    if (/^\d{2}$/.test(inp.value)) inp.value = "20" + inp.value;
+    if (/^\d{4}$/.test(inp.value)) inp.setAttribute("aria-valuenow", String(+inp.value)); else inp.removeAttribute("aria-valuenow");
+  });
+  w.children[1].appendChild(inp);
+  return w;
+}
+
 function dateWidget(id, label, segs) {
   const w = el(`<div data-automation-id="formField-${id}"><label>${label}*</label><div data-automation-id="dateInputWrapper"></div><div data-automation-id="errorMessage" hidden></div></div>`);
   const wrap = w.children[1];
@@ -177,13 +190,15 @@ const BUILDERS = {
       dropdown(`${p}degree`, "Degree", DATA.degrees),
       promptField(`${p}fieldOfStudy`, "Field of Study", "fields", false),
       el(`<div data-automation-id="formField-gradeAverage"><label for="${p}gradeAverage">Overall Result (GPA)</label><input id="${p}gradeAverage"></div>`),
-      dateWidget(`${p}firstYearAttended`, "From", ["Year"]),
-      dateWidget(`${p}lastYearAttended`, "To (Actual or Expected)", ["Year"]));
+      yearWidget(`${p}firstYearAttended`, "From"),
+      yearWidget(`${p}lastYearAttended`, "To (Actual or Expected)"));
     return g;
   },
   websites(n) {
     const g = el(`<div role="group" aria-labelledby="Websites-${n}-panel"><h4 id="Websites-${n}-panel">Websites ${n}</h4></div>`);
-    g.append(el(`<div data-automation-id="formField-url"><label for="webAddress-${n}--url">URL*</label><input id="webAddress-${n}--url"></div>`));
+    g.append(el(`<div data-automation-id="formField-url"><label for="webAddress-${n}--url">URL*</label><input id="webAddress-${n}--url"></div>`),
+      el(`<button data-automation-id="panel-set-delete-button" aria-label="Delete Websites ${n}">Delete</button>`));
+    g.querySelector("button").addEventListener("click", () => setTimeout(() => g.remove(), 200));
     return g;
   },
 };
