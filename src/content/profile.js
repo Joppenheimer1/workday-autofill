@@ -12,7 +12,8 @@
     },
     address: { line1: "", line2: "", city: "", state: "", postalCode: "", country: "United States of America" },
     links: { linkedin: "", github: "", website: "" },
-    education: [],   // { school, degree, field, gpa, startMonth, startYear, endMonth, endYear, status: "Completed"|"In progress"|"" }
+    education: [],   // { school, schoolAlternatives, degree, field, fieldAlternatives, gpa, startMonth, startYear, endMonth, endYear, status }
+                     //   *Alternatives: "A; B; C", tried in order when the main value isn't in the employer's list
     experience: [],  // { title, company, location, current, startMonth, startYear, endMonth, endYear, description }
     skills: [],      // strings
     certifications: [], // strings

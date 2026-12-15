@@ -23,7 +23,7 @@ const PROFILE = {
   ],
   education: [
     { school: "University of Michigan", degree: "Bachelor of Business Administration", field: "Finance", gpa: "3.6", startMonth: "9", startYear: "2013", endMonth: "5", endYear: "2017", status: "Completed" },
-    { school: "Western Michigan University", degree: "Master of Business Administration", field: "", gpa: "", startMonth: "", startYear: "", endMonth: "5", endYear: "2027", status: "In progress" },
+    { school: "Western Michigan University", degree: "Master of Business Administration", field: "Financial Engineering", fieldAlternatives: "Applied Mathematics; Mathematics", gpa: "", startMonth: "", startYear: "", endMonth: "5", endYear: "2027", status: "In progress" },
   ],
   skills: ["Credit Analysis", "Equipment Leasing", "Salesforce", "Excel", "SQL"],
   workAuth: { howHeard: "LinkedIn", previouslyEmployed: "No" },
@@ -119,7 +119,7 @@ async function check(name, fn) {
     assert.strictEqual(await page.locator('[id="workExperience-1--currentlyWorkHere"]').isChecked(), true));
   await check("two education entries added; ambiguous school NOT guessed", async () => {
     assert.deepStrictEqual(await pill("education-1--schoolName"), []);
-    assert.ok(l1.some((l) => /Education 1: School.*Several matches/.test(l)), "ambiguity reported");
+    assert.ok(l1.some((l) => /Education 1: School.*Several close matches/.test(l)), "ambiguity reported");
     assert.deepStrictEqual(await pill("education-2--schoolName"), ["Western Michigan University"]);
   });
   await check("degree mapped to Workday wording; field, GPA, year-only dates", async () => {
@@ -129,6 +129,17 @@ async function check(name, fn) {
     assert.strictEqual(await v("education-1--gradeAverage"), "3.6");
     assert.deepStrictEqual([await now("education-1--firstYearAttended-dateSectionYear-input"), await now("education-1--lastYearAttended-dateSectionYear-input"),
       await now("education-2--lastYearAttended-dateSectionYear-input")], ["2013", "2017", "2027"]);
+  });
+  await check("major not in the list: first listed alternative used", async () =>
+    assert.deepStrictEqual(await pill("education-2--fieldOfStudy"), ["Applied Mathematics"]));
+  await check("close school matches offered as buttons; picking one selects it and saves it on the profile", async () => {
+    const btns = page.locator("#wa-root .wa-choices button");
+    assert.deepStrictEqual(await btns.allTextContents(), ["University of Michigan - Ann Arbor", "University of Michigan - Dearborn"]);
+    await btns.first().click();
+    await page.waitForFunction(() => !document.querySelector("#wa-root .wa-choices"), null, { timeout: 20000 });
+    assert.deepStrictEqual(await pill("education-1--schoolName"), ["University of Michigan - Ann Arbor"]);
+    const saved = await sw.evaluate(() => chrome.storage.local.get("profile"));
+    assert.strictEqual(saved.profile.education[0].schoolAlternatives, "University of Michigan - Ann Arbor");
   });
   await check("skills added from the search list", async () =>
     assert.deepStrictEqual(await pill("skills--skills"), ["Credit Analysis", "Equipment Leasing", "Salesforce", "Excel", "SQL"]));
@@ -182,7 +193,7 @@ async function check(name, fn) {
   }
 
   // ---------------------------------------------------------------- Questions + disclosures
-  await setStore({ profile: { ...PROFILE, questions: { relativesAtCompany: "No", militarySpouse: "No", currentEmployee: "No",
+  await setStore({ profile: { ...PROFILE, eeo: { veteran: "I am not a protected veteran" }, questions: { relativesAtCompany: "No", militarySpouse: "No", currentEmployee: "No",
     salaryExpectation: "$95,000 base + bonus, negotiable" } } });
   {
     const q = await ctx.newPage();
@@ -211,7 +222,7 @@ async function check(name, fn) {
     await autofill(q, ".wa-disclose");
     await check("after approval: employer's own 'decline' wording chosen", async () => {
       assert.deepStrictEqual([await txt("hisp"), await txt("race"), await txt("gender"), await txt("vet")],
-        ["I do not wish to answer", "I do not wish to answer. (United States of America)", "I do not wish to answer", "I do not wish to self-identify"]);
+        ["I do not wish to answer", "I do not wish to answer. (United States of America)", "I do not wish to answer", "I AM NOT A VETERAN"]);
       assert.strictEqual(await q.locator("#d3").isChecked(), true);
     });
     await check("terms checkbox never ticked; Save and Continue never clicked", async () => {

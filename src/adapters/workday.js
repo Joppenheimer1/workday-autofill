@@ -119,35 +119,56 @@
       for (const x of container.querySelectorAll('[data-automation-id="DELETE_charm"], [aria-label^="Delete" i], [aria-label^="Remove" i]')) click(x);
       await waitFor(() => !pills(container).length, { timeout: 1500 });
     }
-    // Try the full term, then a shorter one (search is often word-prefix based).
-    const searches = [...new Set([terms[0], terms[0].split(/\s+/).slice(0, 3).join(" ")])];
-    for (const term of searches) {
-      await F.closePopups();
-      const stale = new Set(F.visibleOptions());
-      const before = pills(container).length;
-      await F.typeSearch(input, term);
-      pressKey(input, "Enter");
-      for (let depth = 0; depth < 3; depth++) {
-        const opts = (await F.freshOptions(stale, 5000)).filter((o) => !/^no items|no results/i.test(o.textContent.trim()));
-        if (!opts.length) break;
-        let best = null, score = 0;
-        for (const o of opts) { const s = matchScore(o.textContent, terms); if (s > score) { best = o; score = s; } }
-        if (!best || score < minScore) break;
-        const ties = opts.filter((o) => matchScore(o.textContent, terms) === score);
-        if (score < 3 && ties.length > 1) {
-          await F.closePopups();
-          return { status: "fail", detail: `Several matches (${ties.slice(0, 3).map((o) => o.textContent.trim()).join("; ")}): choose one` };
-        }
-        opts.forEach((o) => stale.add(o));
-        const chosen = best.textContent.trim();
-        click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
-        const done = await waitFor(() => pills(container).length > before, { timeout: 1500 });
-        if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
-        // A category was opened instead of a leaf: loop and pick inside it.
+    // Try each term in order (e.g. the school's name, then names you've saved
+    // as alternatives); for each, the full text and then its first words.
+    const candidates = [];
+    for (const term of terms) {
+      for (const query of [...new Set([term, term.split(/\s+/).slice(0, 3).join(" ")])]) {
+        const res = await searchAndPick(input, container, query, term, terms, minScore);
+        if (res.status === "ok") return res;
+        for (const c of res.candidates || []) if (!candidates.includes(c)) candidates.push(c);
+        if (res.candidates?.length) break; // got close matches for this term; try the next term
       }
-      await F.closePopups();
     }
-    return { status: "fail", detail: `No search result matching "${terms[0]}": choose it manually` };
+    if (candidates.length) {
+      return { status: "fail", detail: `Several close matches for "${terms[0]}": pick one below`, choices: candidates.slice(0, 8) };
+    }
+    return { status: "fail", detail: `No search result matching ${terms.map((t) => `"${t}"`).join(" or ")}: choose it manually` };
+  }
+
+  // One search: type the query, press Enter, pick an exact match for any term,
+  // or a single strong match for `term`. Several equally close results are
+  // returned as candidates instead of being guessed.
+  async function searchAndPick(input, container, query, term, terms, minScore) {
+    await F.closePopups();
+    const stale = new Set(F.visibleOptions());
+    const before = pills(container).length;
+    await F.typeSearch(input, query);
+    pressKey(input, "Enter");
+    for (let depth = 0; depth < 3; depth++) {
+      const opts = (await F.freshOptions(stale, 5000)).filter((o) => !/^no items|no results/i.test(o.textContent.trim()));
+      if (!opts.length) break;
+      const exact = WA.bestOption(opts, terms);
+      let best = exact && matchScore(exact.textContent, terms) === 3 ? exact : null;
+      if (!best) {
+        let score = 0;
+        for (const o of opts) { const sc = matchScore(o.textContent, term); if (sc > score) { best = o; score = sc; } }
+        if (!best || score < minScore) break;
+        const ties = opts.filter((o) => matchScore(o.textContent, term) === score);
+        if (ties.length > 1) {
+          await F.closePopups();
+          return { status: "fail", candidates: ties.map((o) => o.textContent.trim()) };
+        }
+      }
+      opts.forEach((o) => stale.add(o));
+      const chosen = best.textContent.trim();
+      click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
+      const done = await waitFor(() => pills(container).length > before, { timeout: 1500 });
+      if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
+      // A category was opened instead of a leaf: loop and pick inside it.
+    }
+    await F.closePopups();
+    return { status: "fail" };
   }
 
   // Segmented date (month / day / year spinbuttons). Never types a year without
@@ -189,7 +210,8 @@
   // Also drop bullet glyphs that PDFs carry (including private-use symbol-font
   // characters such as U+F0B7).
   function workdayText(v) {
-    return String(v)
+    const s = String(v);
+    return (s.includes("\n") && WA.reflow ? WA.reflow(s) : s)
       .replace(/[\uE000-\uF8FF]/g, "")
       .replace(/^[ \t]*[•●▪◦‣■□►▸➢➤✓✔○·*–-][ \t]*/gm, "")
       .replace(/[“”"]/g, "'").replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/\\/g, "/").replace(/[<>]/g, "")
@@ -227,7 +249,13 @@
       let res;
       try { res = await fillField(f, s.value, ctx, s.opts); } catch (e) { console.warn("[Workday Autofill]", s.name, e); res = { status: "fail", detail: "Error while filling" }; }
       if (res.status === "missing") report.missing(f.container, s.name, res.detail);
-      else report.result(f.container, s.name, res);
+      else {
+        if (res.choices && f.kind === "prompt") {
+          res.choose = (text) => prompt(f.el, f.container, text, { minScore: 3, overwrite: true });
+          res.remember = s.remember;
+        }
+        report.result(f.container, s.name, res);
+      }
     }
   }
 
@@ -318,12 +346,15 @@
     const scopes = await ensureEntries(sec, entryRe, items.length);
     if (scopes.length < items.length) report.fail(sec, name, `Only ${scopes.length} of ${items.length} entries could be added`);
     for (let i = 0; i < Math.min(scopes.length, items.length); i++) {
-      await fillSpecs(scopes[i], specsFor(items[i]).map((s) => ({ ...s, name: `${name} ${i + 1}: ${s.name}` })), report, ctx);
+      await fillSpecs(scopes[i], specsFor(items[i], i).map((s) => ({ ...s, name: `${name} ${i + 1}: ${s.name}` })), report, ctx);
     }
     for (let i = items.length; i < scopes.length; i++) {
       report.manual(scopes[i], `${name} ${i + 1}`, "This entry isn't in your profile: check it or delete it");
     }
   }
+
+  // "Applied Mathematics; Mathematics" → ["Applied Mathematics", "Mathematics"]
+  const alternatives = (v) => String(v || "").split(/[;,\n]/).map((x) => x.trim()).filter(Boolean);
 
   // Workday degree lists use their own wording.
   function degreeChoices(deg) {
@@ -356,10 +387,12 @@
 
     await fillRepeatable({
       name: "Education", sectionRe: /^education$/, entryRe: /^education \d+$/, items: p.education,
-      specsFor: (e) => [
-        { name: "School", idSuffix: ["--schoolName", "--school"], label: /^(school|university|institution)/, value: e.school },
+      specsFor: (e, i) => [
+        { name: "School", idSuffix: ["--schoolName", "--school"], label: /^(school|university|institution)/,
+          value: e.school ? [...alternatives(e.schoolAlternatives), e.school] : "", remember: `education.${i}.schoolAlternatives` },
         { name: "Degree", idSuffix: ["--degree"], label: /^degree$/, value: e.degree ? degreeChoices(e.degree) : "" },
-        { name: "Field of study", idSuffix: ["--fieldOfStudy"], label: /field of study|^major/, value: e.field, optional: true },
+        { name: "Field of study", idSuffix: ["--fieldOfStudy"], label: /field of study|^major/,
+          value: [e.field, ...alternatives(e.fieldAlternatives)].filter(Boolean), optional: true, remember: `education.${i}.fieldAlternatives` },
         { name: "GPA", idSuffix: ["--gradeAverage"], label: /^(overall result|gpa|grade average)/, value: e.gpa, optional: true },
         { name: "From", idSuffix: ["--firstYearAttended"], label: /^from|first year attended/, value: { month: e.startMonth, year: e.startYear }, optional: !e.startYear },
         { name: "To (actual or expected)", idSuffix: ["--lastYearAttended"], label: /^to|last year attended/, value: { month: e.endMonth, year: e.endYear } },
@@ -435,9 +468,19 @@
       { name: "Gender", re: /gender|\bsex\b/, value: p.eeo.gender, disclosure: true },
       { name: "Hispanic/Latino", re: /hispanic|latino/, value: p.eeo.hispanic, disclosure: true },
       { name: "Race/Ethnicity", re: /\brace\b|ethnicit/, value: p.eeo.ethnicity, disclosure: true },
-      { name: "Veteran status", re: /veteran/, value: p.eeo.veteran, disclosure: true },
+      { name: "Veteran status", re: /veteran/, value: veteranChoices(p.eeo.veteran), disclosure: true },
       { name: "Disability", re: /disabilit/, value: p.eeo.disability, disclosure: true },
     ];
+  }
+
+  // Employers word veteran answers very differently ("I am not a protected
+  // veteran" vs "I AM NOT A VETERAN"); offer the equivalent wordings.
+  function veteranChoices(v) {
+    const n = norm(v);
+    if (/not a (protected )?veteran/.test(n)) return [v, "I am not a veteran", "I am not a protected veteran", "Not a veteran", "No"];
+    if (/protected veteran/.test(n)) return [v, "I identify as one or more of the classifications of protected veterans", "Identify as one or more of the classifications of protected veterans", "I am a protected veteran"];
+    if (/just not a protected|veteran but not/.test(n)) return [v, "Identify as a veteran, just not a protected veteran", "I am a veteran, but not a protected veteran"];
+    return v;
   }
 
   const DECLINE = ["I do not wish to answer", "I don't wish to answer", "I do not want to answer", "I don't want to answer",

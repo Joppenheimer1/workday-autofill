@@ -46,6 +46,29 @@
   const BULLET_RE = /^[\s]*[-•*▪◦●‣·–■□►▸➢➤✓✔○]\s*/;
   const SPLIT_RE = /\s*(?:\||•|·|—|–|\t|\s{2,}|\s-\s)\s*/;
 
+  // Rejoin lines that a PDF wrapped mid-sentence into whole bullets, one per line.
+  // A line continues the previous one when the previous line has no closing
+  // punctuation and either was long (it hit the right margin), ends on a
+  // connecting word, or the new line starts in lowercase / with a number.
+  const CONNECTOR = /\b(a|an|the|and|or|but|by|of|to|for|with|in|on|at|from|into|via|as|than|while|across|over|per|including|using)$/i;
+  function reflow(text) {
+    const raw = (Array.isArray(text) ? text : String(text || "").split("\n")).map((l) => l.replace(/\s+$/, "")).filter((l) => l.trim());
+    const longest = Math.max(0, ...raw.map((l) => l.replace(BULLET_RE, "").length));
+    const out = [];
+    let prevLen = 0;
+    for (const line of raw) {
+      const bullet = BULLET_RE.test(line);
+      const t = line.replace(BULLET_RE, "").trim();
+      const prev = out[out.length - 1];
+      const wrapped = prev !== undefined && !bullet && !/[.!?;:]$/.test(prev) &&
+        (prevLen >= longest * 0.75 || CONNECTOR.test(prev) || /^[a-z0-9%$(&]/.test(t));
+      if (wrapped) out[out.length - 1] = `${prev} ${t}`;
+      else out.push(t);
+      prevLen = t.length;
+    }
+    return out.join("\n");
+  }
+
   const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
   const isBullet = (l) => BULLET_RE.test(l);
   const stripBullet = (l) => l.replace(BULLET_RE, "").trim();
@@ -192,7 +215,7 @@
       e.current = !!ed.current;
       if (!e.current) { e.endMonth = ed.month; e.endYear = ed.year; }
 
-      e.description = lines.slice(descStart, end).map(stripBullet).filter(Boolean).join("\n");
+      e.description = reflow(lines.slice(descStart, end));
 
       const i = p.experience.length;
       p.experience.push(e);
@@ -301,6 +324,7 @@
   }
 
   WA.parseResume = parseResume;
+  WA.reflow = reflow;
   WA.US_STATES = STATES;
-  if (typeof module !== "undefined") module.exports = { parseResume };
+  if (typeof module !== "undefined") module.exports = { parseResume, reflow };
 })();

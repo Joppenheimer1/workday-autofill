@@ -75,6 +75,22 @@ check("PDF symbol-font bullets (private-use glyphs) are stripped from descriptio
   const r = parseResume("Sam Lee\nsam@example.com\nExperience\nAnalyst | Acme Corp\tJan 2020 - Present\n\uf0b7 Built models\n\uf0a7 Ran reports");
   assert.strictEqual(r.profile.experience[0].description, "Built models\nRan reports");
 });
+check("PDF-wrapped description lines are rejoined into whole bullets", () => {
+  const { reflow } = require("../src/resume/parse.js");
+  const wrapped = [
+    "Revamped enterprise infrastructure by contributing to backend and frontend upgrades, minimizing operational processing time by",
+    "25% boosting efficiency for all applicable users.",
+    "Optimized backend C# code for Bloomberg data by eliminating redundancies, reducing code complexity by 50%.",
+    "Implemented frontend AngularJS upgrades and bug fixes to revamp asset servicing functionality for managing re-orgs and trade",
+    "assignments for investment infrastructure.",
+  ];
+  assert.strictEqual(reflow(wrapped),
+    "Revamped enterprise infrastructure by contributing to backend and frontend upgrades, minimizing operational processing time by 25% boosting efficiency for all applicable users.\n" +
+    "Optimized backend C# code for Bloomberg data by eliminating redundancies, reducing code complexity by 50%.\n" +
+    "Implemented frontend AngularJS upgrades and bug fixes to revamp asset servicing functionality for managing re-orgs and trade assignments for investment infrastructure.");
+  // Short bullets without periods stay separate.
+  assert.strictEqual(reflow(["• Led team of 5", "• Built ETL pipeline", "• Python, SQL"]), "Led team of 5\nBuilt ETL pipeline\nPython, SQL");
+});
 check("empty input", () => {
   const r = parseResume("");
   assert.strictEqual(r.profile.experience.length, 0);

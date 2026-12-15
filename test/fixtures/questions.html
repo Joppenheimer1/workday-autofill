@@ -27,7 +27,7 @@ const QUESTIONS = [
   ["hisp", "Do you identify your ethnicity as Hispanic or Latino ?", ["Yes", "No", "I do not wish to answer"]],
   ["race", "What is your race?", ["Asian (Not Hispanic or Latino) (United States of America)", "White (Not Hispanic or Latino) (United States of America)", "I do not wish to answer. (United States of America)"]],
   ["gender", "What is your gender?", ["Male", "Female", "I do not wish to answer"]],
-  ["vet", "Are you a veteran?", ["I am not a veteran", "I identify as one or more of the classifications of protected veteran", "I do not wish to self-identify"]],
+  ["vet", "Are you a veteran?", ["I AM NOT A VETERAN", "IDENTIFY AS A VETERAN, JUST NOT A PROTECTED VETERAN", "IDENTIFY AS ONE OR MORE OF THE CLASSIFICATIONS OF PROTECTED VETERANS", "I DO NOT WISH TO SELF-IDENTIFY"]],
 ];
 const el = (h) => { const t = document.createElement("template"); t.innerHTML = h.trim(); return t.content.firstElementChild; };
 for (const [id, label, opts] of QUESTIONS) {

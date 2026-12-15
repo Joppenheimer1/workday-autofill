@@ -20,3 +20,6 @@
 #wa-root .wa-actions { display: flex; gap: 8px; margin-top: 8px; }
 #wa-root .wa-actions button { font: inherit; font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid #c4ccd4; background: #fff; cursor: pointer; }
 #wa-root .wa-panel { width: 360px; }
+#wa-root .wa-choices { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+#wa-root .wa-choices button { text-align: left; font: inherit; font-size: 12px; padding: 4px 8px; border: 1px solid #0b5cad; color: #0b5cad; background: #f3f8fe; border-radius: 6px; cursor: pointer; }
+#wa-root .wa-choices button:disabled { opacity: .5; cursor: default; }

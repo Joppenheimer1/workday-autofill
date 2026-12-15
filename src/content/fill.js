@@ -193,13 +193,13 @@
     const items = new Map(); // container -> {el,label,kind,reason}
     const r = {
       items,
-      add(el, label, kind, reason = "") {
+      add(el, label, kind, reason = "", extra = {}) {
         const key = el || {};
         const prev = items.get(key);
         // Don't let a later, weaker result hide an earlier problem for the same field.
         const rank = { ok: 0, kept: 1, missing: 2, manual: 2, disclosure: 2, fail: 3, invalid: 4 };
-        if (prev && rank[prev.kind] > rank[kind]) return;
-        items.set(key, { el, label, kind, reason });
+        if (prev && rank[prev.kind] > rank[kind] && !extra.force) return;
+        items.set(key, { el, label, kind, reason, ...extra });
         if (!el) return;
         el.classList.remove("wa-filled", "wa-unfilled", "wa-kept");
         el.classList.add(kind === "ok" ? "wa-filled" : kind === "kept" ? "wa-kept" : "wa-unfilled");
@@ -208,7 +208,7 @@
       result(el, label, res) {
         if (res.status === "ok") r.add(el, label, "ok", res.detail === "already set" ? "Already correct" : "");
         else if (res.status === "kept") r.add(el, label, "kept", `Kept existing "${String(res.existing).slice(0, 40)}"`);
-        else r.add(el, label, "fail", res.detail || "Couldn't fill");
+        else r.add(el, label, "fail", res.detail || "Couldn't fill", { choices: res.choices, choose: res.choose, remember: res.remember });
       },
       ok: (el, label) => r.add(el, label, "ok"),
       fail: (el, label, reason) => r.add(el, label, "fail", reason),

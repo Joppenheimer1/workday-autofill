@@ -108,6 +108,7 @@
         li.textContent = `${m.label || "Field"} `;
         if (m.reason) { const sm = document.createElement("small"); sm.textContent = `· ${m.reason}`; li.appendChild(sm); }
         li.onclick = () => m.el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        if (m.choices?.length && m.choose) li.appendChild(choiceButtons(m, report, step));
         ul.appendChild(li);
       }
       groups.appendChild(ul);
@@ -118,6 +119,43 @@
     const disc = report.byKind("disclosure").length;
     discloseBtn.hidden = !disc;
     discloseBtn.textContent = `Answer ${disc} disclosure${disc === 1 ? "" : "s"} with my saved answers`;
+  }
+
+  // Buttons for "several close matches": clicking one selects it on the page
+  // and saves it on the profile entry, so the next application picks it itself.
+  function choiceButtons(m, report, step) {
+    const box = document.createElement("div");
+    box.className = "wa-choices";
+    for (const c of m.choices) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = c;
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        box.querySelectorAll("button").forEach((x) => (x.disabled = true));
+        const res = await m.choose(c);
+        if (res.status === "ok") {
+          if (m.remember) await remember(m.remember, c);
+          report.add(m.el, m.label, "ok", `Chosen: ${c}`, { force: true });
+          WA.markFilled?.(m.el);
+        } else box.querySelectorAll("button").forEach((x) => (x.disabled = false));
+        showReport(report, step);
+      };
+      box.appendChild(b);
+    }
+    return box;
+  }
+
+  // Prepend `value` to the profile's alternatives at `path` (e.g. "education.0.schoolAlternatives").
+  async function remember(path, value) {
+    const profile = await WA.loadProfile();
+    const keys = path.split(".");
+    const obj = keys.slice(0, -1).reduce((o, k) => o?.[k], profile);
+    if (!obj) return;
+    const last = keys.at(-1);
+    const list = String(obj[last] || "").split(";").map((x) => x.trim()).filter((x) => x && x !== value);
+    obj[last] = [value, ...list].join("; ");
+    await WA.saveProfile(profile);
   }
 
   // ---------------------------------------------------------------- fill

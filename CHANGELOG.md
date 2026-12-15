@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0: Third Raymond James test
+
+| Report | Cause | Fix |
+|---|---|---|
+| School search fails when there are many results (Columbia), works with one (Baruch) | Several equally close results were refused, which is right, but left you nothing to act on. | Close matches are shown as buttons in the panel. Clicking one selects it **and saves it on that education entry**, so later applications pick it automatically. Each entry can also list *other names for this school*, tried first. |
+| Major not in the employer's list | Only one value was tried. | Each education entry has *alternative majors* ("Applied Mathematics; Mathematics"), tried in order. |
+| Veteran: no option matching "I am not a protected veteran" | Raymond James words it "I AM NOT A VETERAN". | Equivalent wordings for each veteran answer. |
+| Role descriptions broken mid-sentence | Each line of the PDF became its own line. | Wrapped lines are rejoined into whole bullets, both when a résumé is read and when filling, so profiles saved earlier are fixed too. |
+
 ## 0.3.0: Fixes from the second Raymond James test
 
 | Symptom on the live page | Root cause | Fix |
