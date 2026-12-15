@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+- **Backup searches only when the field is still empty.** Previously a correct first pick (e.g. your major) could go unrecognised if Workday took more than 2.5 s to show it, or showed it in an unfamiliar form, and the next alternative was searched. Now the field is checked after every pick (waiting up to ~8 s) and before every backup search. Any new selection or visible value stops the search. Confirmed with a slow-selection mock: 0.6.0 searched 4 times, 0.6.1 searches 3.
+- Skills: progress on the button ("Filling… Skills 5/30") and a shorter wait between searches.
+
 ## 0.6.0: Fifth Raymond James test
 
 | Report | Cause | Fix |

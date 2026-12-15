@@ -194,7 +194,8 @@
         return;
       }
       WA.clearMarks();
-      await adapter.fillStep(step, profile, report, { settings: { ...saved, ...override }, resume });
+      await adapter.fillStep(step, profile, report, { settings: { ...saved, ...override }, resume,
+        progress: (t) => { btn.textContent = `Filling… ${t}`; } });
       showReport(report, step);
     } catch (e) {
       console.error("[Workday Autofill]", e);

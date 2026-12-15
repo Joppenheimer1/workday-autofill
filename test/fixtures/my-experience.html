@@ -160,6 +160,8 @@ document.addEventListener("keydown", (e) => {
       // Single-select prompts render the choice as plain text, like some tenants do.
       const pill = c.dataset.source === "skills" ? el(`<span class="pill" data-automation-id="selectedItem"></span>`) : el(`<div class="pill"></div>`);
       pill.textContent = t;
+      // Field of study is slow to show the selection (seen on a live tenant).
+      if (c.dataset.source === "fields") { setTimeout(() => { c.appendChild(pill); e.target.value = ""; e.target.dataset.committed = ""; }, 3000); return; }
       c.appendChild(pill); e.target.value = ""; e.target.dataset.committed = "";
     }, 400); // async search
   }

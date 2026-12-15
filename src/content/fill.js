@@ -140,7 +140,7 @@
     let prev = -1, opts = got;
     for (let i = 0; i < 10 && opts.length !== prev; i++) {
       prev = opts.length;
-      await sleep(150);
+      await sleep(100);
       opts = visibleOptions().filter((x) => !stale.has(x));
     }
     return opts;

@@ -139,6 +139,12 @@ async function check(name, fn) {
   await check("year boxes that expand 2-digit years get the full year (the '2020' bug)", async () => {
     assert.deepStrictEqual([await v("education-1--firstYearAttended-dateSectionYear-input"), await v("education-2--lastYearAttended-dateSectionYear-input")], ["2013", "2027"]);
   });
+  await check("slow-to-show major: no backup search once the field populated", async () => {
+    const n = await page.evaluate(() => window.__searches);
+    // Finance (1) + Financial Engineering, not in the list (1) + Applied Mathematics (1). Mathematics never searched.
+    assert.strictEqual(n.fields, 3, JSON.stringify(n));
+    assert.deepStrictEqual(await pill("education-1--fieldOfStudy"), ["Finance"]);
+  });
   await check("major not in the list: first listed alternative used", async () =>
     assert.deepStrictEqual(await pill("education-2--fieldOfStudy"), ["Applied Mathematics"]));
   await check("close school matches offered as buttons; picking one selects it and saves it on the profile", async () => {

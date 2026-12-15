@@ -132,13 +132,24 @@
       for (const x of container.querySelectorAll('[data-automation-id="DELETE_charm"], [aria-label^="Delete" i], [aria-label^="Remove" i]')) click(x);
       await waitFor(() => !pills(container).length, { timeout: 1500 });
     }
-    // Try each term in order (e.g. the school's name, then names you've saved
-    // as alternatives); for each, the full text and then its first words.
+    // "Populated" = the field shows something it didn't before we started:
+    // a new selected item, or new visible text (however this tenant renders
+    // it). Once that happens we stop: backup terms are only for a field that
+    // is still empty.
+    const baseline = { pills: pills(container).length, text: shownText(container) };
+    const populated = () => pills(container).length > baseline.pills ||
+      (!multi && shownText(container) !== baseline.text && shownText(container).length > 0);
+    const done = () => ({ status: "ok", detail: pills(container).at(-1) || "selected" });
+
+    // Try each term in order (e.g. your major, then the alternatives you saved);
+    // for each, the full text and then its first words.
     const candidates = [];
     for (const term of terms) {
       for (const query of [...new Set([term, term.split(/\s+/).slice(0, 3).join(" ")])]) {
-        const res = await searchAndPick(input, container, query, term, terms, minScore);
+        if (populated()) return done();
+        const res = await searchAndPick(input, container, query, term, terms, minScore, populated);
         if (res.status === "ok") return res;
+        if (populated()) return done();
         for (const c of res.candidates || []) if (!candidates.includes(c)) candidates.push(c);
         if (res.candidates?.length) break; // got close matches for this term; try the next term
       }
@@ -152,7 +163,7 @@
   // One search: type the query, press Enter, pick an exact match for any term,
   // or a single strong match for `term`. Several equally close results are
   // returned as candidates instead of being guessed.
-  async function searchAndPick(input, container, query, term, terms, minScore) {
+  async function searchAndPick(input, container, query, term, terms, minScore, populated = () => false) {
     await F.closePopups();
     const stale = new Set(F.visibleOptions());
     const before = pills(container).length;
@@ -176,7 +187,10 @@
       opts.forEach((o) => stale.add(o));
       const chosen = best.textContent.trim();
       click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
-      const done = await waitFor(() => pills(container).length > before || isSelected(container, chosen), { timeout: 2500 });
+      // Give the page time to show the choice; any sign the field populated counts.
+      const picked = () => pills(container).length > before || isSelected(container, chosen) || populated();
+      let done = await waitFor(picked, { timeout: 6000 });
+      if (!done) { await F.settle(container, { quiet: 300, max: 2000 }); done = picked(); }
       if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
       // A category was opened instead of a leaf: loop and pick inside it.
     }
@@ -434,7 +448,9 @@
     const skills = findField(document, { idSuffix: ["--skills"], ids: ["skills--skills"], label: /^(type to add )?skills/ });
     if (skills && skills.kind === "prompt" && p.skills.length) {
       const missed = [];
+      let n = 0;
       for (const s of p.skills) {
+        ctx.progress?.(`Skills ${++n}/${p.skills.length}`);
         const r = await prompt(skills.el, skills.container, s, { multi: true, minScore: 3 });
         if (r.status !== "ok") missed.push(s);
       }
