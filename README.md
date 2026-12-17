@@ -5,7 +5,7 @@ A Chrome extension (Manifest V3) that fills Workday job applications from a prof
 ## Install (unpacked)
 1. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → select this folder.
 2. Click the extension's toolbar icon to open your profile. Either **Upload résumé** (PDF or DOCX) and review what was extracted, or type it in. Fields outlined in orange are missing or uncertain. Then click **Save profile**. The profile and the résumé file are reused for every application.
-3. Open a job on `*.myworkdayjobs.com`, click Apply, and sign in. A blue **Autofill** button appears at the bottom right. Click it on each step.
+3. Open a job on `*.myworkdayjobs.com`, click Apply, and sign in. A blue **Autofill** button appears at the top left. Click it on each step.
 
 ## What it fills
 | Workday step | Fields |
@@ -97,5 +97,9 @@ The mocks are modelled on Workday's markup, not copied from Raymond James's page
 - A school or skill that isn't in the employer's Workday list is reported, not substituted with "Other".
 - Country and state values must match Workday's wording (e.g. "United States of America"). The parser expands US state abbreviations.
 - Tested against mocks only, not yet against a live Workday tenant (see TEST_PLAN.md, Phase 2).
+
+Not affiliated with or endorsed by Workday, Inc.
+
+Publishing to the Chrome Web Store: see [PUBLISHING.md](PUBLISHING.md).
 
 Privacy: see [PRIVACY.md](PRIVACY.md). Test plan: see [TEST_PLAN.md](TEST_PLAN.md).

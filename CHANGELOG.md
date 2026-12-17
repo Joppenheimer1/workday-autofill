@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+- **More screening questions** in *Common questions*: current *or former* employee, completed a bachelor's degree, background check, drug screening, Form I-9 / employment eligibility acknowledgement, citizenship / immigration status (wording from PIMCO's application).
+- **School as a plain text box** (some tenants, e.g. PIMCO): types your school's name once. Previously the name and its alternatives were joined, e.g. "Columbia…, Columbia University".
+- **Faster skills:** one search per skill and a short wait for each pick.
+- The Autofill button and results panel are now in the **top-left corner**.
+- Icons, a packaging script (`npm run package`) and **PUBLISHING.md** for the Chrome Web Store.
+
 ## 0.6.1
 - **Backup searches only when the field is still empty.** Previously a correct first pick (e.g. your major) could go unrecognised if Workday took more than 2.5 s to show it, or showed it in an unfamiliar form, and the next alternative was searched. Now the field is checked after every pick (waiting up to ~8 s) and before every backup search. Any new selection or visible value stops the search. Confirmed with a slow-selection mock: 0.6.0 searched 4 times, 0.6.1 searches 3.
 - Skills: progress on the button ("Filling… Skills 5/30") and a shorter wait between searches.

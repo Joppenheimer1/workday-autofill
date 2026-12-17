@@ -1,0 +1,15 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mock Workday: school as a text box</title></head><body>
+<!-- Some tenants (e.g. PIMCO) use a plain text box for School instead of a search. -->
+<div data-automation-id="applyFlowMyExpPage">
+  <div role="group" aria-labelledby="Education-section"><h3 id="Education-section">Education</h3>
+    <div role="group" aria-labelledby="Education-1-panel"><h4 id="Education-1-panel">Education 1</h4>
+      <div data-automation-id="formField-schoolName"><label for="education-1--schoolName">School or University*</label><input id="education-1--schoolName"></div>
+    </div>
+  </div>
+  <button data-automation-id="pageFooterNextButton">Save and Continue</button>
+</div>
+<script>
+const i = document.getElementById("education-1--schoolName");
+i.addEventListener("input", () => (i.dataset.committed = i.value));
+i.addEventListener("focusout", () => { if (i.value !== (i.dataset.committed || "")) i.value = i.dataset.committed || ""; });
+</script></body></html>

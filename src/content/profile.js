@@ -28,6 +28,8 @@
       relativesAtCompany: "", militarySpouse: "", currentEmployee: "", nonCompete: "",
       willingToRelocate: "", willingToTravel: "", onsiteOk: "", licenses: "",
       salaryExpectation: "", availability: "", highestEducation: "",
+      currentOrFormerEmployee: "", completedBachelors: "", backgroundCheck: "", drugTest: "",
+      i9Acknowledge: "", citizenshipStatus: "",
     },
     eeo: {
       gender: "I do not wish to answer", ethnicity: "I do not wish to answer",

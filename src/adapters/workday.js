@@ -145,9 +145,9 @@
     // for each, the full text and then its first words.
     const candidates = [];
     for (const term of terms) {
-      for (const query of [...new Set([term, term.split(/\s+/).slice(0, 3).join(" ")])]) {
+      for (const query of multi ? [term] : [...new Set([term, term.split(/\s+/).slice(0, 3).join(" ")])]) {
         if (populated()) return done();
-        const res = await searchAndPick(input, container, query, term, terms, minScore, populated);
+        const res = await searchAndPick(input, container, query, term, terms, minScore, populated, multi);
         if (res.status === "ok") return res;
         if (populated()) return done();
         for (const c of res.candidates || []) if (!candidates.includes(c)) candidates.push(c);
@@ -163,7 +163,7 @@
   // One search: type the query, press Enter, pick an exact match for any term,
   // or a single strong match for `term`. Several equally close results are
   // returned as candidates instead of being guessed.
-  async function searchAndPick(input, container, query, term, terms, minScore, populated = () => false) {
+  async function searchAndPick(input, container, query, term, terms, minScore, populated = () => false, multi = false) {
     await F.closePopups();
     const stale = new Set(F.visibleOptions());
     const before = pills(container).length;
@@ -189,8 +189,8 @@
       click(best.querySelector('input[type="radio"],input[type="checkbox"]') || best);
       // Give the page time to show the choice; any sign the field populated counts.
       const picked = () => pills(container).length > before || isSelected(container, chosen) || populated();
-      let done = await waitFor(picked, { timeout: 6000 });
-      if (!done) { await F.settle(container, { quiet: 300, max: 2000 }); done = picked(); }
+      let done = await waitFor(picked, { timeout: multi ? 2500 : 6000 });
+      if (!done && !multi) { await F.settle(container, { quiet: 300, max: 2000 }); done = picked(); }
       if (done) { await F.closePopups(); return { status: "ok", detail: chosen }; }
       // A category was opened instead of a leaf: loop and pick inside it.
     }
@@ -265,7 +265,7 @@
   async function fillField(f, value, ctx, opts = {}) {
     const o = { overwrite: ctx.settings.overwriteExisting, ...opts };
     switch (f.kind) {
-      case "text": return F.text(f.el, workdayText(value), o);
+      case "text": return F.text(f.el, workdayText(Array.isArray(value) ? (o.textValue ?? value[0]) : value), o);
       case "dropdown": return F.listbox(f.el, value, o);
       case "prompt": return prompt(f.el, f.container, value, o);
       case "radio": return F.radio(f.radios, value, o);
@@ -434,7 +434,8 @@
       name: "Education", sectionRe: /^education$/, entryRe: /^education \d+$/, items: p.education,
       specsFor: (e, i) => [
         { name: "School", idSuffix: ["--schoolName", "--school"], label: /^(school|university|institution)/,
-          value: e.school ? [...alternatives(e.schoolAlternatives), e.school] : "", remember: `education.${i}.schoolAlternatives` },
+          value: e.school ? [...alternatives(e.schoolAlternatives), e.school] : "", remember: `education.${i}.schoolAlternatives`,
+          opts: { textValue: e.school } }, // a plain text box gets just your school's name
         { name: "Degree", idSuffix: ["--degree"], label: /^degree$/, value: e.degree ? degreeChoices(e.degree) : "" },
         { name: "Field of study", idSuffix: ["--fieldOfStudy"], label: /field of study|^major/,
           value: [e.field, ...alternatives(e.fieldAlternatives)].filter(Boolean), optional: true, remember: `education.${i}.fieldAlternatives` },
@@ -565,6 +566,12 @@
       { name: "Work authorization", re: /authori[sz]ed to work|eligible to work|right to work|legally (able|permitted) to work/, value: p.workAuth.authorizedUS },
       { name: "Relatives at company", re: /relative|family member|familial|household relationship|related to (anyone|an employee)/, value: q.relativesAtCompany },
       { name: "Military spouse", re: /military spouse|spouse of (a )?(military|service member)/, value: q.militarySpouse },
+      { name: "Current or former employee", re: /current or former\b.*\b(employee|worker|associate)|former or current\b/, value: q.currentOrFormerEmployee },
+      { name: "Completed bachelor's degree", re: /(completed|have|hold|earned|obtained) (a |an )?bachelor/, value: q.completedBachelors },
+      { name: "Background check", re: /background (check|screen|investigation)/, value: q.backgroundCheck },
+      { name: "Drug screening", re: /drug (test|screen)/, value: q.drugTest },
+      { name: "Employment eligibility (I-9)", re: /form i 9|i 9 requirement|verification of (the applicant s )?identity and employment/, value: q.i9Acknowledge },
+      { name: "Citizenship / immigration status", re: /american citizen|u s citizen|us citizen|citizen(ship)? status|lawful permanent resident|immigration status|refugee|asylee/, value: q.citizenshipStatus },
       { name: "Current employee", re: /(are you|currently) (a )?current(ly)? (employee|employed)|current employee of|currently employed (by|with|at) (the company|us|raymond|this)/, value: q.currentEmployee },
       { name: "Previously employed", re: /previously (worked|been employed)|former employee|ever (worked|been employed) (for|by|at)/, value: p.workAuth.previouslyEmployed },
       { name: "Non-compete", re: /non ?compete|non ?solicit|restrictive covenant/, value: q.nonCompete },

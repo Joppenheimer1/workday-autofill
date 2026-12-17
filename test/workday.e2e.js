@@ -216,7 +216,8 @@ async function check(name, fn) {
 
   // ---------------------------------------------------------------- Questions + disclosures
   await setStore({ profile: { ...PROFILE, eeo: { veteran: "I am not a protected veteran" }, questions: { relativesAtCompany: "No", militarySpouse: "No", currentEmployee: "No",
-    salaryExpectation: "$95,000 base + bonus, negotiable" } } });
+    salaryExpectation: "$95,000 base + bonus, negotiable",
+    completedBachelors: "Yes", backgroundCheck: "Yes", i9Acknowledge: "Yes", citizenshipStatus: "U.S. Citizen", currentOrFormerEmployee: "No" } } });
   {
     const q = await ctx.newPage();
     await q.goto(BASE + "?step=questions");
@@ -228,6 +229,7 @@ async function check(name, fn) {
       assert.deepStrictEqual([await txt("age"), await txt("auth"), await txt("spons"), await txt("rel"), await txt("mil"), await txt("cur")],
         ["Yes", "Yes", "No", "No", "No", "No"]);
       assert.strictEqual(await q.locator("#comp").inputValue(), "$95,000 base + bonus, negotiable");
+      assert.deepStrictEqual([await txt("bach"), await txt("bg"), await txt("i9"), await txt("cit"), await txt("pwc")], ["Yes", "Yes", "Yes", "U.S. Citizen", "No"]);
     });
     await check("unknown question left for the user", async () => assert.ok(lq.some((l) => /favourite colour.*No matching profile answer/.test(l)), lq.join(" | ")));
     await check("Name and Date filled (not treated as disclosures); employee id left alone", async () => {
@@ -257,6 +259,23 @@ async function check(name, fn) {
       assert.strictEqual(nested, 0);
     });
     await q.close();
+  }
+
+  // ---------------------------------------------------------------- school as a plain text box
+  await setStore({ profile: { ...PROFILE, education: [{ ...PROFILE.education[0], school: "Columbia University",
+    schoolAlternatives: "Columbia University in the City of New York" }] } });
+  {
+    const e = await ctx.newPage();
+    await e.goto(BASE + "?step=education-text");
+    await e.locator("#wa-root .wa-btn").waitFor();
+    await autofill(e);
+    await check("school as a text box: your school's name once (not the list joined)", async () =>
+      assert.strictEqual(await e.locator('[id="education-1--schoolName"]').inputValue(), "Columbia University"));
+    await check("Autofill button sits at the top left", async () => {
+      const b = await e.locator("#wa-root .wa-btn").boundingBox();
+      assert.ok(b.x < 40 && b.y < 40, JSON.stringify(b));
+    });
+    await e.close();
   }
 
   await ctx.close();
