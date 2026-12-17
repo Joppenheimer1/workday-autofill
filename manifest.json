@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Workday Autofill",
-  "version": "0.7.0",
+  "name": "Autofill for Workday Applications",
+  "version": "0.7.1",
   "description": "Fills Workday job applications from your résumé and an on-device profile. Never submits. Not affiliated with Workday.",
   "permissions": [
     "storage"
@@ -11,7 +11,7 @@
     "open_in_tab": true
   },
   "action": {
-    "default_title": "Workday Autofill: edit profile",
+    "default_title": "Autofill for Workday Applications: edit profile",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

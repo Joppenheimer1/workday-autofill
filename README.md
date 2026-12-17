@@ -1,4 +1,4 @@
-# Workday Autofill
+# Autofill for Workday Applications
 
 A Chrome extension (Manifest V3) that fills Workday job applications from a profile you enter once. Your data stays on your device, and **the extension never submits anything**: you review each step and click Save and Continue / Submit yourself.
 

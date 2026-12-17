@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1
+- Renamed to **Autofill for Workday Applications** for the Chrome Web Store (trademark-safe name). Saved profiles are unaffected.
+
 ## 0.7.0
 - **More screening questions** in *Common questions*: current *or former* employee, completed a bachelor's degree, background check, drug screening, Form I-9 / employment eligibility acknowledgement, citizenship / immigration status (wording from PIMCO's application).
 - **School as a plain text box** (some tenants, e.g. PIMCO): types your school's name once. Previously the name and its alternatives were joined, e.g. "Columbia…, Columbia University".

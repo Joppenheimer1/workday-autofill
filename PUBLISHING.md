@@ -1,8 +1,14 @@
 # Publishing to the Chrome Web Store
 
+## Sharing without the store (free)
+The US$5 Chrome Web Store registration is required for every listing, including *Unlisted* and *Private*. Free alternatives:
+- **Load unpacked:** share the zip (e.g. as a GitHub Release). Each person unzips it, turns on Developer mode in `chrome://extensions` and clicks *Load unpacked*. They update by unzipping over the folder and clicking reload. Chrome may show a "developer mode extensions" notice at startup.
+- **Microsoft Edge Add-ons:** free to publish (Microsoft Partner Center account, no fee), with Public or Hidden visibility. Edge installs from there; Chrome doesn't.
+- A self-hosted `.crx` file isn't an option: Chrome on Windows and macOS blocks extensions installed from outside the Web Store.
+
 ## 1. Before you start
 - **Developer account:** sign in at https://chrome.google.com/webstore/devconsole with the Google account you want listed as publisher. Pay the one-time US$5 registration fee and verify your contact email.
-- **Name (decide first):** "Workday" is another company's trademark. Store policy doesn't allow names that suggest you *are* that company. Descriptive names like **"Autofill for Workday Applications"** are the usual safe pattern. The manifest description already says "Not affiliated with Workday". To rename, change `name` in `manifest.json`.
+- **Name:** the extension is called **"Autofill for Workday Applications"**. "Workday" is another company's trademark, so the name describes what the extension works with rather than suggesting it's an official product. The description and listing say "Not affiliated with Workday".
 - **Test once more** on a couple of real postings with the version you'll upload.
 
 ## 2. Build the upload

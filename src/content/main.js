@@ -16,7 +16,7 @@
   host.id = "wa-root";
   host.innerHTML = `
     <div class="wa-panel" hidden>
-      <div class="wa-panel-head"><strong>Workday Autofill</strong><button class="wa-x" title="Close">×</button></div>
+      <div class="wa-panel-head"><strong>Autofill for Workday Applications</strong><button class="wa-x" title="Close">×</button></div>
       <div class="wa-summary"></div>
       <div class="wa-groups"></div>
       <div class="wa-actions"><button class="wa-replace" type="button" hidden></button><button class="wa-disclose" type="button" hidden></button><button class="wa-diag" type="button" title="Copies field ids, labels and headings only: no values you typed">Copy page structure</button></div>
