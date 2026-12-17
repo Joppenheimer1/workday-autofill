@@ -271,9 +271,14 @@ async function check(name, fn) {
     await autofill(e);
     await check("school as a text box: your school's name once (not the list joined)", async () =>
       assert.strictEqual(await e.locator('[id="education-1--schoolName"]').inputValue(), "Columbia University"));
-    await check("Autofill button sits at the top left", async () => {
+    await check("Autofill button sits top right, below the header", async () => {
       const b = await e.locator("#wa-root .wa-btn").boundingBox();
-      assert.ok(b.x < 40 && b.y < 40, JSON.stringify(b));
+      const vw = e.viewportSize().width;
+      assert.ok(b.x + b.width > vw - 40 && b.y >= 80 && b.y < 140, JSON.stringify(b));
+    });
+    await e.evaluate(() => { document.querySelector('[data-automation-id="applyFlowMyExpPage"]').remove(); });
+    await check("button hidden on pages without an application step", async () => {
+      await e.waitForFunction(() => document.getElementById("wa-root").hidden, null, { timeout: 5000 });
     });
     await e.close();
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2
+- Autofill button moved to the top right, just below the site's header (measured per employer, so it doesn't cover the logo).
+- The button is hidden on pages without an application step (job listings, candidate home).
+
 ## 0.7.1
 - Renamed to **Autofill for Workday Applications** for the Chrome Web Store (trademark-safe name). Saved profiles are unaffected.
 

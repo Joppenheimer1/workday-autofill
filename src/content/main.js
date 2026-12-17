@@ -61,7 +61,21 @@
   function setButton(step) {
     btn.textContent = filling ? "Filling…" : step ? `Autofill: ${stepLabel(step)}` : "Autofill";
     btn.disabled = filling || !step;
+    // Only shown on application steps (not on job listings or candidate home).
+    host.hidden = !step && !filling;
+    placeBelowHeader();
   }
+
+  // Top right, just below the site's header bar (its height varies by employer).
+  function placeBelowHeader() {
+    const header = [...document.querySelectorAll('header, [data-automation-id="header"], [data-automation-id*="Header" i], [role="banner"]')]
+      .filter((h) => !host.contains(h) && WA.isVisible(h))
+      .map((h) => h.getBoundingClientRect())
+      .filter((r) => r.top <= 5 && r.height > 20 && r.height < 200 && r.width > window.innerWidth / 2)
+      .sort((a, b) => b.bottom - a.bottom)[0];
+    host.style.top = `${Math.round((header ? header.bottom : 84) + 12)}px`;
+  }
+  window.addEventListener("resize", placeBelowHeader);
   const stepLabel = (s) => ({
     myInformation: "My Information", myExperience: "My Experience", questions: "Questions",
     voluntaryDisclosures: "Disclosures", selfIdentify: "Self Identify", review: "Review", unknown: "this step",

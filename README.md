@@ -40,7 +40,7 @@ The extension isn't in the Chrome Web Store yet, so it's installed from this dow
 ## Apply for a job
 
 1. Open a job on a Workday site, click **Apply** → **Apply Manually**, and sign in or create the employer's Workday account.
-2. On each step, click the blue **Autofill** button at the **top left** of the page.
+2. On each step, click the blue **Autofill** button at the **top right, just below the site's header**. It only appears on application steps.
 3. A panel shows the results:
    - **Filled and accepted:** done.
    - **Needs you / Couldn't complete / Missing from your profile:** outlined in orange on the page. Click an item to jump to it.

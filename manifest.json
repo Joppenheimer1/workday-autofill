@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Autofill for Workday Applications",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Fills Workday job applications from your résumé and an on-device profile. Never submits. Not affiliated with Workday.",
   "permissions": [
     "storage"
