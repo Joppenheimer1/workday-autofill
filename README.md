@@ -1,11 +1,83 @@
 # Autofill for Workday Applications
 
-A Chrome extension (Manifest V3) that fills Workday job applications from a profile you enter once. Your data stays on your device, and **the extension never submits anything**: you review each step and click Save and Continue / Submit yourself.
+A free Chrome extension that fills out Workday job applications for you, from a profile you set up once by uploading your résumé.
 
-## Install (unpacked)
-1. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → select this folder.
-2. Click the extension's toolbar icon to open your profile. Either **Upload résumé** (PDF or DOCX) and review what was extracted, or type it in. Fields outlined in orange are missing or uncertain. Then click **Save profile**. The profile and the résumé file are reused for every application.
-3. Open a job on `*.myworkdayjobs.com`, click Apply, and sign in. A blue **Autofill** button appears at the top left. Click it on each step.
+- **Saves time:** fills personal info, work history, education, skills and common screening questions on each step.
+- **Private:** your profile and résumé stay in your browser. Nothing is sent to any server. No account, no tracking, no ads.
+- **You stay in control:** it never clicks Submit. It shows what it filled, what it left for you, and it doesn't overwrite answers already on the page unless you say so.
+
+Works on job sites hosted by Workday (addresses like `company.wd1.myworkdayjobs.com`), in Google Chrome, Microsoft Edge, Brave and other Chromium browsers.
+*Not affiliated with or endorsed by Workday, Inc.*
+
+---
+
+## Install (about 2 minutes)
+
+The extension isn't in the Chrome Web Store yet, so it's installed from this download. Chrome calls this "loading an unpacked extension".
+
+1. **Download** the latest version: **[⬇ Download ZIP](https://github.com/Joppenheimer1/workday-autofill/archive/refs/heads/main.zip)**
+   (or on this page: green **Code** button → **Download ZIP**).
+2. **Unzip** it. Double-click the file on Mac, or right-click → *Extract All* on Windows. You'll get a folder named `workday-autofill-main`.
+   Move that folder somewhere permanent, like your Documents folder. **Chrome uses the folder directly, so don't delete it afterwards.**
+3. In Chrome, open a new tab and go to **`chrome://extensions`**. (Edge: `edge://extensions`, Brave: `brave://extensions`.)
+4. Turn on **Developer mode** with the switch in the top-right corner. (Edge: in the left sidebar.)
+5. Click **Load unpacked** and select the `workday-autofill-main` folder: the one that contains `manifest.json`.
+6. The extension appears in the list. Click the **puzzle-piece icon** in the toolbar and **pin** "Autofill for Workday Applications" so its icon is always visible.
+
+> Chrome may show a notice about "developer mode extensions" when it starts. That's normal for extensions installed this way. Click away or *Cancel*: the extension keeps working.
+
+## Set up your profile (once)
+
+1. Click the extension's icon in the toolbar. Your profile page opens.
+2. Click **Upload résumé** and choose your résumé as a **PDF or Word (.docx)** file. It's read on your computer, not uploaded anywhere.
+3. Check the form. Fields **outlined in orange** are missing or worth a second look: usually your street address, postal code, and any job months the résumé doesn't show.
+4. Optional but worth it:
+   - **Education → Other names for this school / Alternative majors:** e.g. "Applied Mathematics; Mathematics". These are tried when your exact school or major isn't in an employer's list.
+   - **Common questions:** your answers to sponsorship, relocation, background check, salary expectations and so on. Anything left on "Ask me" is left for you to answer.
+   - **Voluntary self-identification:** these are only used when you approve it on the page.
+5. Click **Save profile**. Your profile is reused for every application; there's no need to upload again.
+
+## Apply for a job
+
+1. Open a job on a Workday site, click **Apply** → **Apply Manually**, and sign in or create the employer's Workday account.
+2. On each step, click the blue **Autofill** button at the **top left** of the page.
+3. A panel shows the results:
+   - **Filled and accepted:** done.
+   - **Needs you / Couldn't complete / Missing from your profile:** outlined in orange on the page. Click an item to jump to it.
+   - **Several close matches** (e.g. a university with many campuses): click the right one. It's remembered for next time.
+   - **Kept existing values:** answers already on the page are left alone. Click **Replace … with my profile** if you want yours.
+   - **Voluntary disclosures:** click **Answer … with my saved answers** to approve, or answer them yourself.
+<img src="docs/panel.png" alt="Results panel: filled fields, close matches to pick from, duplicate links to delete, kept values" width="380">
+
+4. Review the page, then click **Save and Continue** yourself. On the last step you review and **Submit** yourself.
+
+## Update to a new version
+
+Download the ZIP again (step 1 above) and unzip it **over your existing folder**, replacing the files. Then go to `chrome://extensions` and click the **↻ reload** icon on the extension. Your saved profile is kept.
+
+(Don't *Remove* the extension to update: that deletes your saved profile.)
+
+## Uninstall
+
+`chrome://extensions` → **Remove** on the extension. This also deletes your saved profile and résumé from the browser. Then delete the folder.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| No Autofill button on the page | Make sure the address contains `myworkdayjobs.com` or `myworkday.com`. Reload the page. Check the extension is turned on in `chrome://extensions`. |
+| "Load unpacked" says *manifest file is missing* | You selected the wrong folder. Choose the folder that directly contains `manifest.json` (sometimes one level down after unzipping). |
+| A field is wrong or keeps failing | Click **Copy page structure** in the panel. It copies the form's layout without anything you typed. [Open an issue](https://github.com/Joppenheimer1/workday-autofill/issues) and paste it in with a short description. |
+| Résumé read badly | Unusual layouts (columns, tables, scanned images) parse less well. Fix the fields on the profile page and save. You only do this once. |
+| Skills take a while | Each skill needs its own search in the employer's list. The button shows progress ("Skills 5/30"). |
+
+## Privacy
+
+Everything stays on your device in Chrome's extension storage: the profile, the résumé file, the settings. The extension makes no network requests of its own and has no analytics. It only runs on Workday job sites. Details: [PRIVACY.md](PRIVACY.md).
+
+---
+
+# For developers
 
 ## What it fills
 | Workday step | Fields |
